@@ -5,21 +5,38 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { File, Directory, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
-import { addDays, at, day, daysBetween, empty, id, isBackupData, money, reminderDay, type Data } from '../utils/model';
+import { addDays, at, backupAttachments, backupVersion, day, daysBetween, empty, id, isBackupData, migrateLegacyData, money, readBackup, reminderDay, setupDone, type Data } from '../utils/model';
 
 const connection = async () => {
   const db = await SQLite.openDatabaseAsync('billsaathi.db');
-  await db.execAsync('PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS app_state (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL);');
+  await db.execAsync(`PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS app_state_v2 (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL);`);
   return db;
 };
 let database: ReturnType<typeof connection> | undefined;
 const db = () => database ??= connection().catch(error => { database = undefined; throw error; });
 export async function loadData(): Promise<Data> {
-  const row = await (await db()).getFirstAsync<{ data: string }>('SELECT data FROM app_state WHERE id = 1');
-  return row ? JSON.parse(row.data) : empty;
+  const database = await db();
+  let result = empty;
+  await database.withExclusiveTransactionAsync(async tx => {
+    const row = await tx.getFirstAsync<{ data: string }>('SELECT data FROM app_state_v2 WHERE id = 1');
+    if (row) {
+      const value: unknown = JSON.parse(row.data);
+      if (!isBackupData(value)) throw new Error('Could not read your saved bills and notes.');
+      result = value;
+      return;
+    }
+    const legacyTable = await tx.getFirstAsync("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_state'");
+    if (!legacyTable) return;
+    const legacy = await tx.getFirstAsync<{ data: string }>('SELECT data FROM app_state WHERE id = 1');
+    if (!legacy) return;
+    result = migrateLegacyData(JSON.parse(legacy.data));
+    await tx.runAsync('INSERT INTO app_state_v2 (id, data) VALUES (1, ?)', JSON.stringify(result));
+  });
+  return result;
 }
 export async function saveData(data: Data) {
-  await (await db()).runAsync('INSERT OR REPLACE INTO app_state (id, data) VALUES (1, ?)', JSON.stringify(data));
+  await (await db()).runAsync('INSERT OR REPLACE INTO app_state_v2 (id, data) VALUES (1, ?)', JSON.stringify(data));
 }
 const media = new Directory(Paths.document, 'media');
 export const mediaFile = (name: string) => new File(media, name);
@@ -38,33 +55,28 @@ export async function pickPhoto(camera: boolean) {
   const compressed = await manipulateAsync(asset.uri, actions, { compress: 0.75, format: SaveFormat.JPEG });
   return keepMedia(compressed.uri, 'jpg');
 }
-const attachments = (data: Data) => new Set([...data.entries.map(e => e.photo), ...data.instances.map(i => i.receipt), ...data.notes.flatMap(n => [n.photo, n.voice])].filter((s): s is string => !!s));
 export async function exportBackup(data: Data, onReady: (size: number) => void) {
   const files: Record<string, string> = {};
-  for (const name of attachments(data)) files[name] = await mediaFile(name).base64();
+  for (const name of backupAttachments(data)) files[name] = await mediaFile(name).base64();
   const file = new File(Paths.cache, 'BillSaathi-' + day() + '.json');
-  file.write(JSON.stringify({ format: 'BillSaathi', version: 1, data, files }));
+  file.write(JSON.stringify({ format: 'BillSaathi', version: backupVersion, data, files }));
   onReady(file.size);
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save or share your backup' });
 }
 export async function importBackup(): Promise<Data | undefined> {
   const result = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true });
   if (result.canceled) return;
-  const backup = JSON.parse(await new File(result.assets[0].uri).text());
-  if (backup?.format !== 'BillSaathi' || backup.version !== 1) throw new Error('Choose a BillSaathi backup file.');
-  const data: unknown = backup.data;
-  if (!isBackupData(data)) throw new Error('This backup is damaged.');
-  const attachmentsToRestore = [...attachments(data)];
-  if (attachmentsToRestore.some(name => typeof backup.files?.[name] !== 'string')) throw new Error('An attachment is missing or damaged.');
+  const { data, files } = readBackup(JSON.parse(await new File(result.assets[0].uri).text()));
   const names = new Map<string, string>();
-  for (const name of attachmentsToRestore) {
+  for (const [name, content] of Object.entries(files)) {
     const replacement = id() + '.' + name.split('.').pop();
     media.create({ idempotent: true });
-    mediaFile(replacement).write(backup.files[name], { encoding: 'base64' });
+    mediaFile(replacement).write(content, { encoding: 'base64' });
     names.set(name, replacement);
   }
   const renamed = (name?: string) => name ? names.get(name) : undefined;
-  return { ...data, entries: data.entries.map(e => ({ ...e, photo: renamed(e.photo) })), instances: data.instances.map(i => ({ ...i, receipt: renamed(i.receipt) })), notes: data.notes.map(n => ({ ...n, photo: renamed(n.photo), voice: renamed(n.voice) })) };
+  return { ...data, instances: data.instances.map(i => i.payment ? { ...i, payment: { ...i.payment, receipt: renamed(i.payment.receipt) } } : i),
+    notes: data.notes.map(n => ({ ...n, photo: renamed(n.photo), voice: renamed(n.voice) })) };
 }
 
 Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
@@ -91,25 +103,22 @@ export async function schedule(data: Data) {
     const unresolved = data.instances.filter(i => i.bill === bill.id && !i.state).sort((a, b) => a.due.localeCompare(b.due));
     for (const i of unresolved) {
       const days = new Set(bill.offsets.map(offset => addDays(i.due, -offset)));
-      const automatic = bill.autopay && !i.manualOnly;
-      if (!automatic && i === unresolved[0] && i.due < today && (!i.snooze || i.snooze <= today)) {
+      if (bill.autopay) days.add(i.due);
+      if (i === unresolved[0] && i.due < today && (!i.snooze || i.snooze <= today)) {
         pending.set(i.id + ':overdue', {
           trigger: { type: types.DAILY, hour: billHour, minute: billMinute, channelId },
-          content: { title: bill.name, body: bill.kind === 'Prepaid' ? 'Your plan has ended. Recharge needed.' : money(i.amount) + ' is overdue.', data: { bill: i.id }, categoryIdentifier: 'bill' },
+          content: { title: bill.name, body: billReminder(bill.kind, bill.autopay, i.amount, i.due, daysBetween(today, i.due)), data: { bill: i.id }, categoryIdentifier: 'bill' },
         });
         continue;
       }
-      if (!automatic && i === unresolved[0]) {
+      if (i === unresolved[0]) {
         for (let date = i.due < today ? today : i.due; date <= horizon; date = addDays(date, 1)) days.add(date);
       }
       if (i.snooze) days.add(i.snooze);
       for (const date of days) {
         if (date < today || (i.snooze && date < i.snooze)) continue;
         const left = daysBetween(date, i.due);
-        const when = left === 0 ? 'today' : left === 1 ? 'tomorrow' : left > 0 ? 'in ' + left + ' days' : 'overdue by ' + -left + ' days';
-        const body = automatic ? 'Auto-pay on ' + i.due + '. Keep your balance ready.' :
-          bill.kind === 'Prepaid' ? (left < 0 ? 'Your plan has ended.' : 'Your plan ends ' + when + '.') + ' Recharge needed.' :
-          money(i.amount) + (left < 0 ? ' ' : ' due ') + when + '.';
+        const body = billReminder(bill.kind, bill.autopay, i.amount, i.due, left);
         add(i.id + ':' + date, at(date, data.settings.time), { title: bill.name, body, data: { bill: i.id }, categoryIdentifier: 'bill' });
       }
     }
@@ -137,8 +146,9 @@ export async function schedule(data: Data) {
     }
   }
   const firstBackupDue = addDays(data.settings.backup ?? data.settings.setupDate ?? today, 30);
-  const backupDue = firstBackupDue < today ? addDays(firstBackupDue, 7 * Math.ceil(daysBetween(firstBackupDue, today) / 7)) : firstBackupDue;
-  if (data.settings.setup >= 6) add('backup:' + backupDue, at(backupDue, data.settings.time), { title: 'Back up BillSaathi', body: 'Save a copy of your bills, money and notes.', data: { settings: true } });
+  const nextBackup = firstBackupDue < today ? addDays(firstBackupDue, 7 * Math.ceil(daysBetween(firstBackupDue, today) / 7)) : firstBackupDue;
+  const backupDue = +at(nextBackup, data.settings.time) <= Date.now() ? addDays(nextBackup, 7) : nextBackup;
+  if (data.settings.setup >= setupDone) add('backup:' + backupDue, at(backupDue, data.settings.time), { title: 'Back up BillSaathi', body: 'Save a copy of your bills and notes.', data: { settings: true } });
   const current = await Notifications.getAllScheduledNotificationsAsync();
   for (const item of current) {
     const expected = pending.get(item.identifier);
@@ -148,4 +158,15 @@ export async function schedule(data: Data) {
   for (const [identifier, request] of pending) {
     await Notifications.scheduleNotificationAsync({ identifier, content: { ...request.content, data: { ...request.content.data, signature: JSON.stringify(request) } }, trigger: request.trigger });
   }
+}
+
+function billReminder(kind: Data['bills'][number]['kind'], autoPay: boolean, amount: number, due: string, left: number) {
+  if (autoPay) {
+    if (left === 0) return 'Auto-pay due today. Keep balance ready.';
+    if (left > 0) return 'Auto-pay on ' + due + '. Keep balance ready.';
+    return 'Check whether the auto-pay went through.';
+  }
+  const when = left === 0 ? 'today' : left === 1 ? 'tomorrow' : 'in ' + left + ' days';
+  if (kind === 'Prepaid') return left < 0 ? 'Your plan has ended. Recharge needed.' : 'Your plan ends ' + when + '. Recharge needed.';
+  return money(amount) + (left < 0 ? ' is overdue.' : ' due ' + when + '.');
 }

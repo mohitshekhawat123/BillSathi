@@ -2,28 +2,21 @@ import React, { useState } from 'react';
 import { Alert } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { Button, Choices, Field, Row } from '../../components/ui';
+import { Button, Choices, Field } from '../../components/ui';
 import { report } from '../../utils/errors';
-import { amountOf, type Data } from '../../utils/model';
+import { amountOf } from '../../utils/model';
 
 export const pinKey = 'billsaathi-pin';
 export const biometricKey = 'billsaathi-biometric';
 
-export function AmountForm({ label, initial, correction = false, save }: { label: string; initial: number; correction?: boolean; save: (amount: number, reason: string) => void }) {
+export function AmountForm({ label, initial, save }: { label: string; initial: number; save: (amount: number) => void }) {
   const [amount, setAmount] = useState(String(initial / 100));
-  const [reason, setReason] = useState('');
-  return <><Field label={label} keyboardType="numeric" value={amount} onChangeText={setAmount} />{correction && <Field label="Reason (optional)" value={reason} onChangeText={setReason} />}<Button label="Save" solid onPress={() => { const cents = amountOf(amount); if (!Number.isFinite(cents) || (!correction && cents < 0)) Alert.alert('Enter a valid amount'); else save(cents, reason.trim()); }} /></>;
-}
-export function CategoryForm({ data, save }: { data: Data; save: (kind: 'Money In' | 'Money Out', values: string[], from?: string, to?: string) => void }) {
-  const [kind, setKind] = useState<'Money In' | 'Money Out'>('Money Out');
-  const [selected, select] = useState('');
-  const [text, setText] = useState('');
-  return <><Choices values={['Money Out', 'Money In']} value={kind} set={v => { setKind(v); select(''); setText(''); }} /><Choices values={data.categories[kind]} value={selected} set={v => { select(v); setText(v); }} />
-    <Field label={selected ? 'Edit category name' : 'New category name'} value={text} onChangeText={setText} /><Row><Button label="New category" onPress={() => { select(''); setText(''); }} /><Button solid label="Save category" onPress={() => {
-      const name = text.trim();
-      if (!name || selected === 'Bills' || selected === 'Other' || data.categories[kind].some(c => c !== selected && c.toLowerCase() === name.toLowerCase())) return Alert.alert('Choose a unique category name. Bills and Other are built in.');
-      save(kind, selected ? data.categories[kind].map(c => c === selected ? name : c) : [...data.categories[kind], name], selected, name); select(''); setText('');
-    }} /></Row>{!!selected && selected !== 'Bills' && selected !== 'Other' && <Button danger label="Remove category" onPress={() => { save(kind, data.categories[kind].filter(c => c !== selected)); select(''); setText(''); }} />}</>;
+  return <><Field label={label} keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
+    <Button label="Save" solid onPress={() => {
+      const cents = amountOf(amount);
+      if (!Number.isFinite(cents) || cents < 0) Alert.alert('Enter a valid amount');
+      else save(cents);
+    }} /></>;
 }
 export function LockForm({ hasPin, fingerprint, onChange }: { hasPin: boolean; fingerprint: boolean; onChange: (pin: boolean, bio: boolean) => void }) {
   const [existing, setExisting] = useState('');

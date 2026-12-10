@@ -16,7 +16,7 @@ export function BillCard({ bill, instance, today, amount, onDetails, onPaid, onP
   if (state === 'Overdue') caption = Math.abs(days) + (days === -1 ? ' day late' : ' days late');
   if (state === 'Due today') caption = 'Due today';
   if (state === 'Due soon') caption = days === 1 ? 'Due tomorrow' : 'Due in ' + days + ' days';
-  if (instance.state) caption = instance.state + (instance.paid ? ' · ' + dateLabel(instance.paid) : '');
+  if (instance.state) caption = instance.state + (instance.payment ? ' · ' + dateLabel(instance.payment.date) : '');
   const tone = state === 'Overdue' ? 'red' : state.startsWith('Due') ? 'gold' : 'green';
   const statusColor = { red: colors.red, gold: colors.amber, green: instance.state === 'Paid' ? colors.green : colors.soft }[tone];
   return <Card>

@@ -1,6 +1,6 @@
 # BillSaathi
 
-BillSaathi is an Android-first household app for bills, daily money, and notes. Its data lives in SQLite and private files on the phone. The app uses local notifications and opens payment links in the browser or UPI app.
+BillSaathi is an Android-first household app for bills and notes. Its data lives in SQLite and private files on the phone. The app uses local notifications and opens payment links in the browser or UPI app.
 
 ## Run on Android
 
@@ -13,7 +13,7 @@ npm run android
 
 For a standalone APK, the EAS `preview` profile is configured for internal installation. From an authenticated EAS session, run `npx eas-cli build --platform android --profile preview`.
 
-In first-run setup, enter opening balances and the bills you want to track. Notifications default to 9 AM. Allow notifications and, where available, enable Alarms & reminders and unrestricted battery use for BillSaathi in Android settings.
+In first-run setup, add the bills you want to track, choose reminder permissions, set an optional lock and make a backup. Notifications default to 9 AM. Allow notifications and, where available, enable Alarms & reminders and unrestricted battery use for BillSaathi in Android settings.
 
 See the [first-time user guide](BillSaathi_User_Guide.md) for help finding bill details and recording payments.
 
@@ -29,11 +29,14 @@ Choose **System**, **Light**, or **Dark** under **Home → Settings → Appearan
 
 ## How the app works
 
-- **Bills** generates bill cycles from the original due date and clamps the dates in shorter months. Paid records the amount and selected account in Khata. Auto-pay records an assumed payment from the first bank account on the next app refresh. Undo auto-pay if the debit failed.
-- **Khata** derives balances from opening balances and saved entries. Transfers affect both accounts. Monthly income and expense totals exclude transfers and balance corrections.
+- **Bills** generates bill cycles from the original due date and clamps the dates in shorter months. Paid records the actual amount and date with optional payment method and receipt. Auto-pay sends reminders while you confirm the result yourself.
 - **Notes** stores text, compressed photos, and voice recordings on the phone. Reminders open the associated note when tapped.
-- **Backup** shares a single JSON file with records and attachments. Restore replaces the current data. The backup contains readable household data and does not carry the local PIN or fingerprint settings.
-- Android repeats reminders for bills already overdue when the app opens, and for note schedules that fit Android's calendar triggers. For future overdue reminders and note schedules that need individual dates, BillSaathi refreshes a rolling 90-day schedule when opened. A one-time note reminder can be scheduled beyond that window.
+- **Backup** shares a single JSON file with records and attachments. Version 2 backups contain bills, payment history, notes, attachments and app preferences. Restore also accepts version 1 backups and replaces the current bills and notes. Backup files contain readable household data. Keep them private. App locks stay in the phone’s secure storage.
+- Android repeats reminders for the oldest overdue cycle of each active bill once that cycle has been scheduled as overdue. Android calendar triggers also handle compatible repeating notes. For future overdue reminders and note schedules that need individual dates, BillSaathi refreshes a rolling 90-day schedule when opened. A one-time note reminder can be scheduled beyond that window.
+
+On upgrade, BillSaathi copies the retained data into a new SQLite snapshot and keeps the older snapshot for recovery. Previous Khata payments linked to bills supply the actual amounts, dates, modes and receipt references. BillSaathi keeps the current phone’s PIN and fingerprint settings during an upgrade.
+
+See the [notification reliability review](docs/NOTIFICATION_RELIABILITY.md) and the proposed [Bharat Connect backend design](docs/BBPS_BACKEND_DESIGN.md).
 
 ## Verification
 

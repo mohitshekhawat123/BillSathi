@@ -1,15 +1,16 @@
-export type Account = { id: string; name: string; kind: 'Cash' | 'Bank'; opening: number };
-export type Mode = 'Cash' | 'UPI' | 'Bank' | 'Card';
-export type Entry = { id: string; kind: 'Money In' | 'Money Out' | 'Transfer' | 'Adjustment'; amount: number; account: string; to?: string; category: string; mode: Mode; date: string; note: string; photo?: string; bill?: string; repeat?: boolean };
+export const paymentModes = ['Cash', 'UPI', 'Bank', 'Card'] as const;
+export type Mode = typeof paymentModes[number];
+export type Payment = { amount: number; date: string; mode?: Mode; receipt?: string };
 export type Bill = { id: string; name: string; category: string; kind: 'Linked' | 'Manual' | 'Prepaid'; provider: string; consumer: string; amount: number; fixed: boolean; first: string; cycle: string; days: number; offsets: number[]; autopay: boolean; link: string; note: string; active: boolean };
-export type Instance = { id: string; bill: string; due: string; amount: number; state?: 'Paid' | 'Skipped'; snooze?: string; paid?: string; receipt?: string; automatic?: boolean; manualOnly?: boolean };
+export type Instance = { id: string; bill: string; due: string; amount: number; state?: 'Paid' | 'Skipped'; snooze?: string; payment?: Payment; legacyAssumed?: true };
 export type Repeat = 'Once' | 'Daily' | 'Weekly' | 'Monthly' | 'Yearly';
 export type Note = { id: string; title: string; body: string; photo?: string; voice?: string; pinned: boolean; date: string; reminder?: string; repeat: Repeat };
 export type ThemePreference = 'system' | 'light' | 'dark';
-export type Data = { accounts: Account[]; entries: Entry[]; bills: Bill[]; instances: Instance[]; notes: Note[]; excludedEntries?: string[]; categories: Record<'Money In' | 'Money Out', string[]>; settings: { setup: number; time: string; large: boolean; theme?: ThemePreference; backup?: string; setupDate?: string; cashCheck?: string; lastAccount?: string } };
+export type Data = { bills: Bill[]; instances: Instance[]; notes: Note[]; settings: { setup: number; time: string; large: boolean; theme?: ThemePreference; backup?: string; setupDate?: string } };
+export const setupDone = 5;
+export const backupVersion = 2;
 export const empty: Data = {
-  accounts: [{ id: 'cash', name: 'Cash', kind: 'Cash', opening: 0 }], entries: [], bills: [], instances: [], notes: [],
-  categories: { 'Money In': ['Salary', 'Pension', 'Rent received', 'Other'], 'Money Out': ['Grocery', 'Vegetables', 'Milk', 'Petrol', 'Medicine', 'Bills', 'Travel', 'Food', 'House Help', 'Other'] },
+  bills: [], instances: [], notes: [],
   settings: { setup: 0, time: '09:00', large: false },
 };
 export const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 11);
@@ -33,11 +34,6 @@ export const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
 export const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 export const money = (amount: number) => '₹' + (amount / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 export const amountOf = (s: string) => /^-?(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(s.trim()) && Math.abs(Number(s)) <= 1e10 ? Math.round(Number(s) * 100) : NaN;
-export const balance = (data: Data, account: Account) => data.entries.reduce((sum, e) => {
-  if (e.kind === 'Transfer' && e.to === account.id) return sum + e.amount;
-  if (e.account !== account.id) return sum;
-  return sum + (e.kind === 'Money Out' || e.kind === 'Transfer' ? -e.amount : e.amount);
-}, account.opening);
 export function status(i: Instance, today = day()) {
   if (i.state) return i.state;
   const days = daysBetween(today, i.due);
@@ -70,37 +66,22 @@ export function refresh(data: Data, today = day()): Data {
       if (due > today && !closed.has(key)) break;
     }
   }
-  const entries = [...data.entries];
-  const entryIds = new Set([...entries.map(e => e.id), ...(data.excludedEntries ?? [])]);
-  for (const entry of data.entries.filter(e => e.kind === 'Money In' && e.repeat)) {
-    for (let n = 1; ; n++) {
-      const date = addMonths(entry.date, n);
-      if (date > today) break;
-      const key = entry.id + ':' + date;
-      if (!entryIds.has(key)) entries.push({ ...entry, id: key, date, repeat: false });
-    }
-  }
-  let next = { ...data, instances, entries };
-  const bank = data.accounts.find(a => a.kind === 'Bank');
-  if (bank) for (const i of instances) {
-    if (i.due > today || i.state || i.manualOnly || !data.bills.find(b => b.id === i.bill && b.active)?.autopay) continue;
-    next = recordPayment(next, i.id, i.amount, i.due, 'Bank', bank.id, undefined, true);
-  }
-  return next;
+  return instances.length === data.instances.length ? data : { ...data, instances };
 }
-export function recordPayment(data: Data, key: string, amount: number, date: string, mode: Mode, account: string, receipt?: string, automatic = false): Data {
+export function recordPayment(data: Data, key: string, payment: Payment): Data {
   const instance = data.instances.find(i => i.id === key);
   if (!instance || instance.state) return data;
-  const bill = data.bills.find(b => b.id === instance.bill);
-  const entry: Entry = { id: 'payment:' + key, kind: 'Money Out', amount, account, category: 'Bills', mode, date, note: bill?.name ?? 'Bill', photo: receipt, bill: key };
-  return { ...data, entries: [...data.entries, entry], instances: data.instances.map(i => i.id === key ? { ...i, state: 'Paid', paid: date, receipt, automatic } : i) };
+  return { ...data, instances: replace(data.instances, { ...instance, state: 'Paid', payment, snooze: undefined }) };
 }
 export function unpay(data: Data, key: string): Data {
-  return { ...data, entries: data.entries.filter(e => e.bill !== key), instances: data.instances.map(i => i.id === key ? { ...i, state: undefined, paid: undefined, receipt: undefined, automatic: false, manualOnly: true } : i) };
+  const instance = data.instances.find(i => i.id === key && i.state === 'Paid');
+  if (!instance) return data;
+  return { ...data, instances: replace(data.instances, { ...instance, state: undefined, payment: undefined, legacyAssumed: undefined }) };
 }
-export function deleteEntry(data: Data, entry: Entry): Data {
-  if (entry.bill) return unpay(data, entry.bill);
-  return { ...data, entries: data.entries.filter(e => e.id !== entry.id), excludedEntries: entry.id.includes(':') ? [...new Set([...(data.excludedEntries ?? []), entry.id])] : data.excludedEntries };
+export function setBillSkipped(data: Data, key: string, skipped: boolean): Data {
+  const instance = data.instances.find(i => i.id === key && i.state === (skipped ? undefined : 'Skipped'));
+  if (!instance) return data;
+  return { ...data, instances: replace(data.instances, { ...instance, state: skipped ? 'Skipped' : undefined }) };
 }
 export const validPaymentLink = (value: string) => /^(https:\/\/[^\s/]+(?:\/[^\s]*)?|upi:\/\/pay\?[^\s]+)$/i.test(value);
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -121,30 +102,79 @@ function records(value: unknown, check: (v: Record<string, unknown>) => boolean)
   });
 }
 export function isBackupData(value: unknown): value is Data {
-  if (!record(value) || !record(value.settings) || !record(value.categories)) return false;
-  const { settings, categories } = value;
-  if (!integer(settings.setup) || settings.setup < 0 || settings.setup > 6 || !text(settings.time) || !validTime(settings.time) || !flag(settings.large)) return false;
+  if (!record(value) || !record(value.settings)) return false;
+  const { settings } = value;
+  if (!integer(settings.setup) || settings.setup < 0 || settings.setup > setupDone || !text(settings.time) || !validTime(settings.time) || !flag(settings.large)) return false;
   if (!optional(settings.theme, v => choice(v, 'system', 'light', 'dark'))) return false;
-  if (![settings.backup, settings.setupDate, settings.cashCheck].every(v => optional(v, date)) || !optional(settings.lastAccount, text)) return false;
-  if (!['Money In', 'Money Out'].every(kind => Array.isArray(categories[kind]) && (categories[kind] as unknown[]).every(text))) return false;
-  if (!optional(value.excludedEntries, v => Array.isArray(v) && v.every(text))) return false;
-  if (!records(value.accounts, a => text(a.name) && choice(a.kind, 'Cash', 'Bank') && integer(a.opening)) || !(value.accounts as unknown[]).length) return false;
+  if (![settings.backup, settings.setupDate].every(v => optional(v, date))) return false;
   if (!records(value.bills, b => [b.name, b.category, b.provider, b.consumer, b.note, b.link].every(text)
     && choice(b.kind, 'Linked', 'Manual', 'Prepaid') && choice(b.cycle, ...Object.keys(cycles)) && date(b.first)
-    && integer(b.days) && b.days >= 1 && b.days <= 3650 && integer(b.amount) && b.amount >= 0
+    && typeof b.days === 'number' && Number.isFinite(b.days)
+    && (b.cycle !== 'Custom days' || (integer(b.days) && b.days >= 1 && b.days <= 3650))
+    && integer(b.amount) && b.amount >= 0
     && [b.fixed, b.active, b.autopay].every(flag) && Array.isArray(b.offsets) && b.offsets.every(n => integer(n) && n >= 0 && n <= 365))) return false;
-  const accounts = new Set((value.accounts as Account[]).map(a => a.id));
   const bills = new Set((value.bills as Bill[]).map(b => b.id));
-  if (!records(value.instances, i => text(i.bill) && bills.has(i.bill) && date(i.due) && integer(i.amount) && i.amount >= 0
-    && optional(i.state, v => choice(v, 'Paid', 'Skipped')) && optional(i.snooze, date) && optional(i.paid, date)
-    && optional(i.receipt, file) && optional(i.automatic, flag) && optional(i.manualOnly, flag))) return false;
-  const instances = new Set((value.instances as Instance[]).map(i => i.id));
-  return records(value.entries, e => choice(e.kind, 'Money In', 'Money Out', 'Transfer', 'Adjustment') && integer(e.amount)
-    && text(e.account) && accounts.has(e.account) && optional(e.to, v => text(v) && accounts.has(v))
-    && text(e.category) && text(e.note) && date(e.date) && choice(e.mode, 'Cash', 'UPI', 'Bank', 'Card')
-    && optional(e.photo, file) && optional(e.bill, v => text(v) && instances.has(v)) && optional(e.repeat, flag))
+  return records(value.instances, i => text(i.bill) && bills.has(i.bill) && date(i.due) && integer(i.amount) && i.amount >= 0
+    && optional(i.state, v => choice(v, 'Paid', 'Skipped')) && optional(i.snooze, date)
+    && (i.state === 'Paid' ? record(i.payment) && integer(i.payment.amount) && i.payment.amount >= 0 && date(i.payment.date)
+      && optional(i.payment.mode, v => choice(v, ...paymentModes)) && optional(i.payment.receipt, file)
+      && optional(i.legacyAssumed, v => v === true) : i.payment === undefined && i.legacyAssumed === undefined))
     && records(value.notes, n => text(n.title) && text(n.body) && flag(n.pinned) && date(n.date)
       && optional(n.photo, file) && optional(n.voice, file) && choice(n.repeat, 'Once', 'Daily', 'Weekly', 'Monthly', 'Yearly')
       && optional(n.reminder, v => text(v) && v.length === 16 && v[10] === 'T' && validDate(v.slice(0, 10)) && validTime(v.slice(11))));
+}
+
+export function migrateLegacyData(value: unknown): Data {
+  if (!record(value) || !record(value.settings) || !Array.isArray(value.entries) || !Array.isArray(value.instances)) {
+    throw new Error('Could not read the older BillSaathi data.');
+  }
+  const settings = value.settings;
+  if (!integer(settings.setup) || settings.setup < 0 || settings.setup > 6) throw new Error('Could not read the older setup step.');
+  const entries = value.entries.filter(record);
+  const byBill = new Map(entries.filter(e => text(e.bill)).map(e => [e.bill, e]));
+  const byId = new Map(entries.filter(e => text(e.id)).map(e => [e.id, e]));
+  const instances = value.instances.map((i: unknown) => {
+    if (!record(i)) return i;
+    const { id: key, bill, due, amount, state, snooze } = i;
+    const payment = byBill.get(key) ?? (text(key) ? byId.get('payment:' + key) : undefined);
+    return {
+      id: key, bill, due, amount, state, snooze,
+      payment: state === 'Paid' ? {
+        amount: integer(payment?.amount) && payment.amount >= 0 ? payment.amount : amount,
+        date: date(i.paid) ? i.paid : date(payment?.date) ? payment.date : due,
+        mode: choice(payment?.mode, ...paymentModes) ? payment?.mode : undefined,
+        receipt: file(i.receipt) ? i.receipt : file(payment?.photo) ? payment?.photo : undefined,
+      } : undefined,
+      legacyAssumed: state === 'Paid' && i.automatic === true ? true : undefined,
+    };
+  });
+  const migrated = {
+    bills: value.bills, instances, notes: value.notes,
+    settings: { setup: [0, 1, 1, 2, 3, 4, setupDone][settings.setup], time: settings.time,
+      large: settings.large, theme: settings.theme, backup: settings.backup, setupDate: settings.setupDate },
+  };
+  if (!isBackupData(migrated)) throw new Error('Could not migrate the older BillSaathi data.');
+  return migrated;
+}
+
+export function backupAttachments(data: Data) {
+  return new Set([...data.instances.map(i => i.payment?.receipt), ...data.notes.flatMap(n => [n.photo, n.voice])].filter((name): name is string => !!name));
+}
+
+export function readBackup(backup: unknown): { data: Data; files: Record<string, string> } {
+  if (!record(backup) || backup.format !== 'BillSaathi' || (backup.version !== 1 && backup.version !== backupVersion)) {
+    throw new Error('Choose a BillSaathi backup file.');
+  }
+  const data = backup.version === 1 ? migrateLegacyData(backup.data) : backup.data;
+  if (!isBackupData(data) || !record(backup.files)) throw new Error('This backup is damaged.');
+  const files: Record<string, string> = {};
+  for (const name of backupAttachments(data)) {
+    const content = backup.files[name];
+    if (!text(content) || content.length === 0 || content.length % 4 !== 0 || /[^A-Za-z0-9+/=]|=[^=]|={3}/.test(content)) {
+      throw new Error('An attachment is missing or damaged.');
+    }
+    files[name] = content;
+  }
+  return { data, files };
 }
 export const replace = <T extends { id: string }>(items: T[], item: T) => items.some(i => i.id === item.id) ? items.map(i => i.id === item.id ? item : i) : [...items, item];

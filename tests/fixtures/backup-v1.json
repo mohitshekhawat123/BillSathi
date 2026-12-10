@@ -1,0 +1,32 @@
+{
+  "format": "BillSaathi",
+  "version": 1,
+  "data": {
+    "accounts": [
+      { "id": "cash", "name": "Cash", "kind": "Cash", "opening": 0 },
+      { "id": "bank", "name": "Bank", "kind": "Bank", "opening": 600000 }
+    ],
+    "entries": [
+      { "id": "payment:power:2026-01-31", "kind": "Money Out", "amount": 124050, "account": "bank", "category": "Bills", "mode": "UPI", "date": "2026-02-01", "note": "Electricity", "photo": "entry123.jpg", "bill": "power:2026-01-31" },
+      { "id": "payment:power:2026-02-28", "kind": "Money Out", "amount": 115000, "account": "bank", "category": "Bills", "mode": "Bank", "date": "2026-02-28", "note": "Electricity", "photo": "receipt456.jpg", "bill": "power:2026-02-28" },
+      { "id": "groceries", "kind": "Money Out", "amount": 8500, "account": "cash", "category": "Grocery", "mode": "Cash", "date": "2026-02-01", "note": "Groceries", "photo": "cash111.jpg" }
+    ],
+    "categories": { "Money In": ["Other"], "Money Out": ["Bills", "Grocery"] },
+    "bills": [{ "id": "power", "name": "Electricity", "category": "Electricity", "kind": "Linked", "provider": "Sample provider", "consumer": "TEST001", "amount": 115000, "fixed": false, "first": "2026-01-31", "cycle": "Monthly", "days": 30, "offsets": [3, 1, 0], "autopay": true, "link": "", "note": "", "active": true }],
+    "instances": [
+      { "id": "power:2026-01-31", "bill": "power", "due": "2026-01-31", "amount": 115000, "state": "Paid", "paid": "2026-02-01" },
+      { "id": "power:2026-02-28", "bill": "power", "due": "2026-02-28", "amount": 115000, "state": "Paid", "paid": "2026-02-28", "receipt": "receipt456.jpg", "automatic": true },
+      { "id": "power:2026-03-31", "bill": "power", "due": "2026-03-31", "amount": 115000, "state": "Skipped", "manualOnly": true },
+      { "id": "power:2026-04-30", "bill": "power", "due": "2026-04-30", "amount": 115000, "snooze": "2026-04-20" }
+    ],
+    "notes": [{ "id": "note", "title": "Warranty", "body": "Call the shop", "photo": "note123.jpg", "voice": "voice123.m4a", "pinned": true, "date": "2026-01-31", "reminder": "2026-02-01T09:00", "repeat": "Yearly" }],
+    "settings": { "setup": 6, "time": "08:15", "large": true, "theme": "dark", "setupDate": "2026-01-01", "backup": "2026-02-01", "cashCheck": "2026-01-31", "lastAccount": "bank" }
+  },
+  "files": {
+    "entry123.jpg": "YWJj",
+    "receipt456.jpg": "ZGVm",
+    "cash111.jpg": "aWdub3Jl",
+    "note123.jpg": "Z2hp",
+    "voice123.m4a": "amts"
+  }
+}
