@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "BillSaathi",
+    "slug": "billsaathi",
+    "version": "1.2.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.billsaathi.app",
+      "versionCode": 3,
+      "allowBackup": false,
+      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
+    },
+    "plugins": ["expo-notifications", "expo-audio", "expo-secure-store", "expo-local-authentication", ["expo-splash-screen", { "backgroundColor": "#F7F6F0", "image": "./assets/icon.png", "imageWidth": 160, "dark": { "backgroundColor": "#101813" } }]]
+  }
+}
