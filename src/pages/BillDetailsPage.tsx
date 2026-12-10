@@ -1,23 +1,23 @@
 import React from 'react';
 import { View } from 'react-native';
+import { Photos } from '../components/FormFields';
 import { Button, Card, EmptyState, IconTile, Muted, Row, Section, Txt } from '../components/ui';
 import { billIcon } from '../icons/billIcons';
 import { dateLabel } from '../utils/format';
-import { daysBetween, money, status, type Bill, type Entry, type Instance } from '../utils/model';
+import { daysBetween, money, status, type Bill, type Instance } from '../utils/model';
 import { useColors } from '../components/theme';
 
-export function BillDetailsPage({ bill, instance, instances, entries, today, onPay, onPaid, onAmount, onSnooze,
-  onSkip, onUndoPayment, onRestore, onEdit, onTogglePause, onViewPayment }: {
-  bill: Bill; instance: Instance; instances: Instance[]; entries: Entry[]; today: string;
+export function BillDetailsPage({ bill, instance, instances, today, onPay, onPaid, onAmount, onSnooze,
+  onSkip, onUndoPayment, onRestore, onEdit, onTogglePause }: {
+  bill: Bill; instance: Instance; instances: Instance[]; today: string;
   onPay?: () => void; onPaid: () => void; onAmount: () => void; onSnooze: () => void; onSkip: () => void;
   onUndoPayment: () => void; onRestore: () => void; onEdit: () => void; onTogglePause: () => void;
-  onViewPayment: (key: string) => void;
 }) {
   const colors = useColors();
   const state = status(instance, today);
-  const amount = entries.find(e => e.bill === instance.id)?.amount ?? instance.amount;
+  const amount = instance.payment?.amount ?? instance.amount;
   const history = instances.filter(i => i.bill === bill.id && i.state === 'Paid')
-    .sort((a, b) => (b.paid ?? '').localeCompare(a.paid ?? ''));
+    .sort((a, b) => (b.payment?.date ?? '').localeCompare(a.payment?.date ?? ''));
   return <>
     <Card>
       <Row>
@@ -40,18 +40,20 @@ export function BillDetailsPage({ bill, instance, instances, entries, today, onP
       <Section>Bill actions</Section>
       <Row><Button label="Edit bill" onPress={onEdit} /><Button label={bill.active ? 'Pause bill' : 'Resume bill'} onPress={onTogglePause} /></Row>
       {!instance.state && <Row><Button label="Remind tomorrow" icon="bell" onPress={onSnooze} /><Button label="Skip this cycle" onPress={onSkip} /></Row>}
-      {instance.state === 'Paid' && <Button label={instance.automatic ? 'Undo auto-pay' : 'Undo payment'} onPress={onUndoPayment} />}
+      {instance.state === 'Paid' && <Button label="Undo payment" onPress={onUndoPayment} />}
       {instance.state === 'Skipped' && <Button label="Restore this bill" onPress={onRestore} />}
     </Card>
     <Section>Payment history</Section>
     {!history.length && <EmptyState icon="receipt" title="No payments recorded" />}
     {history.map(i => {
-      const payment = entries.find(e => e.bill === i.id);
-      const late = daysBetween(i.due, i.paid ?? i.due);
+      const payment = i.payment;
+      if (!payment) return null;
+      const late = daysBetween(i.due, payment.date);
       return <Card key={i.id}>
-        <Section>{money(payment?.amount ?? i.amount)}</Section>
-        <Muted>{dateLabel(i.paid ?? i.due)}{late > 0 ? ' · ' + late + (late === 1 ? ' day late' : ' days late') : ''}{payment ? ' · ' + payment.mode : ''}</Muted>
-        {payment && <Button label="View payment" onPress={() => onViewPayment(payment.id)} />}
+        <Section>{money(payment.amount)}</Section>
+        <Muted>{dateLabel(payment.date)}{late > 0 ? ' · ' + late + (late === 1 ? ' day late' : ' days late') : ''}{payment.mode ? ' · ' + payment.mode : ''}</Muted>
+        {i.legacyAssumed && <Muted>An older version marked this auto-pay as paid. Check that it went through.</Muted>}
+        {payment.receipt && <Photos value={payment.receipt} />}
       </Card>;
     })}
   </>;

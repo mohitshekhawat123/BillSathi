@@ -3,7 +3,7 @@ import DatePicker from '@react-native-community/datetimepicker';
 import { Image, View } from 'react-native';
 import { RecordingPresets, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { keepMedia, mediaFile, pickPhoto } from '../services/device';
-import { at, day, type Account } from '../utils/model';
+import { at, day } from '../utils/model';
 import { report } from '../utils/errors';
 import { Button, Row, Txt } from './ui';
 
@@ -15,9 +15,9 @@ export function DateField({ label, value, set, time = false }: { label: string; 
       if (event.type === 'set' && d) set(time ? [d.getHours(), d.getMinutes()].map(n => String(n).padStart(2, '0')).join(':') : day(d));
     }} />}</View>;
 }
-export function Photos({ value, set, readOnly = false }: { value?: string; set: (v?: string) => void; readOnly?: boolean }) {
+export function Photos({ value, set }: { value?: string; set?: (v?: string) => void }) {
   return <>{value && <Image accessibilityLabel="Attached photo" source={{ uri: mediaFile(value).uri }} style={{ width: '100%', height: 220, borderRadius: 12 }} resizeMode="contain" />}
-    {!readOnly && <Row><Button label="Take photo" icon="camera" onPress={() => void pickPhoto(true).then(v => v && set(v)).catch(report)} /><Button label="Choose photo" icon="image" onPress={() => void pickPhoto(false).then(v => v && set(v)).catch(report)} />{value && <Button label="Remove photo" onPress={() => set()} />}</Row>}</>;
+    {set && <Row><Button label="Take photo" icon="camera" onPress={() => void pickPhoto(true).then(v => v && set(v)).catch(report)} /><Button label="Choose photo" icon="image" onPress={() => void pickPhoto(false).then(v => v && set(v)).catch(report)} />{value && <Button label="Remove photo" onPress={() => set()} />}</Row>}</>;
 }
 export function Voice({ value, set }: { value?: string; set: (v?: string) => void }) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -42,7 +42,4 @@ export function Voice({ value, set }: { value?: string; set: (v?: string) => voi
     }} />
     <Button label="Remove voice" onPress={() => set()} />
   </>}</Row>;
-}
-export function AccountChoices({ accounts, value, set }: { accounts: Account[]; value: string; set: (v: string) => void }) {
-  return <Row>{accounts.map(a => <Button key={a.id} label={a.name} solid={value === a.id} onPress={() => set(a.id)} />)}</Row>;
 }

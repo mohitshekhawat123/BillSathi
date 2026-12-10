@@ -1,9 +1,8 @@
-export const tabs = ['Home', 'Bills', 'Khata', 'Notes'] as const;
+export const tabs = ['Home', 'Bills', 'Notes'] as const;
 export type Tab = typeof tabs[number];
 
 export type Screen = {
-  name: 'add' | 'settings' | 'accounts' | 'account' | 'correct' | 'bill' | 'billForm'
-    | 'paid' | 'amount' | 'entry' | 'entryForm' | 'note' | 'categories' | 'summary' | 'backup' | 'lock';
+  name: 'add' | 'settings' | 'bill' | 'billForm' | 'paid' | 'amount' | 'note' | 'backup' | 'lock';
   key?: string;
   template?: string;
 };
