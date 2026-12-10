@@ -15,7 +15,7 @@ import { Button, Card, Choices, Field, IconTile, Large, Muted, PageHeader, Row, 
 import { ThemeContext, useAppTheme } from './src/components/theme';
 import { BillDetailsPage } from './src/pages/BillDetailsPage';
 import { EntryDetailsPage } from './src/pages/EntryDetailsPage';
-import { BillsPage } from './src/pages/BillsPage';
+import { BillsHeader, BillsPage } from './src/pages/BillsPage';
 import { HomePage } from './src/pages/HomePage';
 import { KhataPage, type KhataFilters } from './src/pages/KhataPage';
 import { NotesPage } from './src/pages/NotesPage';
@@ -326,7 +326,7 @@ function AppContent() {
       case 'Bills':
         body = <BillsPage overdue={overdue} week={week} upcoming={due.filter(i => status(i, today) === 'Upcoming')} paid={paid}
           skipped={data.instances.filter(i => i.state === 'Skipped')} bills={data.bills} renderBill={billCard}
-          onAdd={() => open({ name: 'billForm' })} onEdit={b => open({ name: 'billForm', key: b.id })}
+          onEdit={b => open({ name: 'billForm', key: b.id })}
           onResume={b => apply(d => ({ ...d, bills: replace(d.bills, { ...b, active: true }) }))} />;
         break;
       case 'Khata':
@@ -340,6 +340,7 @@ function AppContent() {
     }
   }
   const showTabs = loaded && !locked && setup >= 6 && !screen;
+  const header = showTabs && tab === 'Bills' ? <BillsHeader onAdd={() => open({ name: 'billForm' })} /> : undefined;
   const pageKey = !loaded ? 'loading' : locked ? 'lock' :
     screen ? screen.name + ':' + (screen.key ?? screen.template ?? '') : setup < 6 ? 'setup:' + setup : tab;
   const notice = undo && !locked ? {
@@ -348,7 +349,8 @@ function AppContent() {
   } : undefined;
   return <ThemeContext.Provider value={theme}>
     <Large.Provider value={data.settings.large}>
-      <ScreenLayout key={pageKey} pageKey={pageKey} dock={showTabs ? { active: tab, onTab: switchTab } : undefined} notice={notice}>
+      <ScreenLayout key={pageKey} pageKey={pageKey} header={header}
+        dock={showTabs ? { active: tab, onTab: switchTab } : undefined} notice={notice}>
         {body}
       </ScreenLayout>
     </Large.Provider>

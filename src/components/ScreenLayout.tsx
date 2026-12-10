@@ -6,8 +6,9 @@ import { FloatingTabs } from './FloatingTabs';
 import { Button, s, Txt } from './ui';
 import { useTheme } from './theme';
 
-export function ScreenLayout({ children, pageKey, dock, notice }: {
+export function ScreenLayout({ children, pageKey, header, dock, notice }: {
   children: ReactNode; pageKey: string;
+  header?: ReactNode;
   dock?: { active: Tab; onTab: (tab: Tab) => void };
   notice?: { message: string; onUndo?: () => void };
 }) {
@@ -46,8 +47,10 @@ export function ScreenLayout({ children, pageKey, dock, notice }: {
   const dockSpace = dock && !keyboard ? footerHeight + 12 : 0;
   return <SafeAreaView edges={['left', 'right', 'top']} style={[styles.screen, { backgroundColor: colors.paper }]}>
     <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
+    {header ? <View style={[styles.header, { borderBottomColor: colors.line }]}>{header}</View> : null}
     <ScrollView key={pageKey} keyboardShouldPersistTaps="handled" onScroll={dock ? handleScroll : undefined}
-      scrollEventThrottle={16} contentContainerStyle={[s.content, { paddingBottom: bottom + dockSpace + 28 + (notice ? 76 : 0) }]}>
+      scrollEventThrottle={16} contentContainerStyle={[s.content, header ? styles.belowHeader : null,
+        { paddingBottom: bottom + dockSpace + 28 + (notice ? 76 : 0) }]}>
       {children}
     </ScrollView>
     {notice && <View style={[styles.notice, { bottom: bottom + dockSpace + 10, backgroundColor: colors.forest }]} accessibilityLiveRegion="polite">
@@ -61,6 +64,9 @@ export function ScreenLayout({ children, pageKey, dock, notice }: {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  header: { width: '100%', maxWidth: 740, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 14,
+    paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  belowHeader: { paddingTop: 16 },
   notice: { position: 'absolute', left: 20, right: 20, padding: 13, borderRadius: 17,
     flexDirection: 'row', alignItems: 'center', gap: 12, elevation: 10 },
   noticeText: { flex: 1 },

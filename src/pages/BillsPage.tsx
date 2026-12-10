@@ -4,9 +4,13 @@ import { Button, Card, EmptyState, IconTile, Muted, PageHeader, Row, Section } f
 import { billIcon } from '../icons/billIcons';
 import { type Bill, type Instance } from '../utils/model';
 
-export function BillsPage({ overdue, week, upcoming, paid, skipped, bills, onAdd, onEdit, onResume, renderBill }: {
+export function BillsHeader({ onAdd }: { onAdd: () => void }) {
+  return <PageHeader title="Bills" action={<Button label="Add bill" icon="add" solid onPress={onAdd} />} />;
+}
+
+export function BillsPage({ overdue, week, upcoming, paid, skipped, bills, onEdit, onResume, renderBill }: {
   overdue: Instance[]; week: Instance[]; upcoming: Instance[]; paid: Instance[]; skipped: Instance[]; bills: Bill[];
-  onAdd: () => void; onEdit: (bill: Bill) => void; onResume: (bill: Bill) => void;
+  onEdit: (bill: Bill) => void; onResume: (bill: Bill) => void;
   renderBill: (i: Instance) => ReactNode;
 }) {
   const sections = [
@@ -14,7 +18,6 @@ export function BillsPage({ overdue, week, upcoming, paid, skipped, bills, onAdd
     { label: 'Upcoming', items: upcoming }, { label: 'Paid this month', items: paid }, { label: 'Skipped', items: skipped },
   ];
   return <>
-    <PageHeader title="Bills" action={<Button label="Add bill" icon="add" solid onPress={onAdd} />} />
     {sections.filter(section => section.items.length > 0).map(section => (
       <View key={section.label} style={{ gap: 12 }}>
         <Section>{section.label}</Section>
