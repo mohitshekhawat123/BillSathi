@@ -159,7 +159,7 @@ Bill overdue → daily morning notification + red section on Home → Paid → o
 ## 10. Technical design
 
 - Expo, React Native and TypeScript. App state is stored in SQLite and attachments live in app-private storage.
-- The current app uses local Android alarms. Android restores previously scheduled alarms after boot. Opening the app prepares future cycles and refreshes the rolling schedule. See the [notification reliability review](docs/NOTIFICATION_RELIABILITY.md).
+- The Android app schedules the next local alarm and calculates later bill and note reminders while the app is closed. It restores the schedule after reboot once the phone is unlocked. See the [notification reliability review](docs/NOTIFICATION_RELIABILITY.md).
 - Upgrades copy bills, payment history, notes and app preferences into a new SQLite snapshot. A linked legacy payment supplies the actual amount, mode and receipt where available. The old snapshot stays available for recovery. The existing on-device app lock stays in SecureStore.
 - The [proposed Bharat Connect backend](docs/BBPS_BACKEND_DESIGN.md) is a separate opt-in service for a future release. The current Pay action opens the saved payment link.
 

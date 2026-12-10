@@ -21,7 +21,7 @@ For each bill, give it a name you recognise, enter its **Usual amount**, select 
 ## 2. Turn on reminders, choose a lock, and back up
 
 1. Tap **Allow notifications** so Android can show bill reminders. The default reminders are 3 days before, 1 day before, and on the due date at 9 AM. You can change the days in each bill and the time in **Home → Settings**.
-2. If your phone offers **Alarms & reminders** and an **Unrestricted** battery setting for BillSaathi, enable them using the setup screen’s **Open phone settings** button.
+2. Tap **Allow on-time reminders** if you see it, then allow **Alarms & reminders**. Under **Open phone settings**, check whether your phone offers **Unrestricted** battery use for BillSaathi.
 3. Tap **Set app lock** to choose a PIN or use a fingerprint already set up on the phone. Tap **Skip for now** if you prefer to open the app directly.
 4. Tap **Back up now** and choose where to save the backup from Android’s share menu. The backup file contains readable household data, including receipt photos and note attachments. Keep it private somewhere you can access from a new phone. Then tap **Finish setup**. If you already have a BillSaathi backup, use **Restore a backup → Restore from file** from the welcome screen instead. BillSaathi can restore older backup files and carries across their bills, paid history and notes. Set up the lock on the new phone if you want to use it there.
 
@@ -32,3 +32,5 @@ For each bill, give it a name you recognise, enter its **Usual amount**, select 
 - **Notes** is for things like a photo of a paper bill or a reminder to call your provider. Tap **Add note**, choose **Text**, **Voice**, or **Photo**, and use **Remind me** if you want an alert.
 
 For auto-pay bills, wait until you see that the payment went through. Then tap **Paid** to record it. You can undo an incorrect payment from the bill details.
+
+Normal closing or switching away does not require opening BillSaathi to get the next reminder. After installing this update, open BillSaathi once so Android can set up the new alarms. After a reboot, unlock the phone so Android can restore them. If you use Android’s **Force stop** option, open BillSaathi again to turn reminders back on.

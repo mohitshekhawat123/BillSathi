@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState, BackHandler, Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import Constants from 'expo-constants';
 import { loadData, saveData, schedule, notificationSetup, exportBackup, importBackup } from './src/services/device';
+import { clearReminderResponse, exactReminderAccess, lastReminderResponse, listenForReminderResponse, openExactReminderSettings, type ReminderResponse } from './src/services/nativeReminders';
 import { BillCard } from './src/components/BillCard';
 import { DateField } from './src/components/FormFields';
 
@@ -26,7 +26,7 @@ import { NoteForm } from './src/pages/forms/NoteForm';
 import { AmountForm, LockForm, pinKey, biometricKey } from './src/pages/forms/SettingsForms';
 import { report } from './src/utils/errors';
 import { dateLabel } from './src/utils/format';
-import { addDays, day, daysBetween, empty, recordPayment, refresh, replace, setBillSkipped, setupDone, status, unpay, validPaymentLink, type Bill, type Data, type Instance } from './src/utils/model';
+import { addDays, day, daysBetween, empty, recordPayment, refresh, reminderInstance, replace, setBillSkipped, setupDone, status, unpay, validPaymentLink, type Bill, type Data, type Instance } from './src/utils/model';
 import type { Screen, Tab } from './src/utils/navigation';
 
 type Mutation = (d: Data) => Data;
@@ -45,6 +45,7 @@ function AppContent() {
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
   const [allowed, setAllowed] = useState(false);
+  const [exactAccess, setExactAccess] = useState<boolean>();
   const [reminderError, setReminderError] = useState(false);
   const [tab, setTab] = useState<Tab>('Home');
   const [stack, setStack] = useState<Screen[]>([]);
@@ -59,11 +60,12 @@ function AppContent() {
   const [hasPin, setHasPin] = useState(false);
   const [fingerprint, setFingerprint] = useState(false);
   const [pass, setPass] = useState('');
-  const [pending, setPending] = useState<Notifications.NotificationResponse>();
+  const [pending, setPending] = useState<ReminderResponse>();
   const handled = useRef<string | undefined>(undefined);
 
   function sync(value: Data) {
     reminders.current = reminders.current.then(() => schedule(value)).then(() => setReminderError(false)).catch(() => setReminderError(true));
+    return reminders.current;
   }
   function commit(update: Mutation) {
     const task = queue.current.then(async () => {
@@ -72,7 +74,7 @@ function AppContent() {
       if (JSON.stringify(before) !== JSON.stringify(result)) await saveData(result);
       latest.current = result;
       showData(result);
-      sync(result);
+      await sync(result);
     });
     queue.current = task.catch(() => {});
     return task;
@@ -82,7 +84,11 @@ function AppContent() {
   }
   function flash(message: string, update?: Mutation) { setUndo({ message, update }); }
   function permit(request = false) {
-    void notificationSetup(request).then(value => { setAllowed(value); if (value) sync(latest.current); }).catch(report);
+    void Promise.all([notificationSetup(request), exactReminderAccess()]).then(([value, exact]) => {
+      setAllowed(value);
+      setExactAccess(exact);
+      if (value) sync(latest.current);
+    }).catch(report);
   }
   function unlock() { setLocked(false); setPass(''); }
 
@@ -100,10 +106,10 @@ function AppContent() {
       if (!pin && bio !== 'yes') unlock();
       setLoaded(true);
       permit();
-      const response = Notifications.getLastNotificationResponse();
+      const response = await lastReminderResponse();
       if (response) setPending(response);
     }).catch(() => { if (active) setLoadError(true); });
-    const subscription = Notifications.addNotificationResponseReceivedListener(setPending);
+    const unsubscribe = listenForReminderResponse(setPending, report);
     const state = AppState.addEventListener('change', visibility => {
       if (visibility === 'active' && active && ready) {
         setToday(day());
@@ -111,7 +117,7 @@ function AppContent() {
         apply(d => d);
       }
     });
-    return () => { active = false; subscription.remove(); state.remove(); };
+    return () => { active = false; unsubscribe(); state.remove(); };
   }, [reload]);
 
   useEffect(() => {
@@ -133,20 +139,34 @@ function AppContent() {
   }, [hasPin, fingerprint]);
   useEffect(() => {
     if (!loaded || locked || !pending) return;
-    const token = [pending.notification.request.identifier, pending.notification.date, pending.actionIdentifier].join(':');
+    const token = pending.id;
     if (handled.current === token) return;
     handled.current = token;
-    Notifications.clearLastNotificationResponse();
-    const payload = pending.notification.request.content.data;
-    if (typeof payload.bill === 'string') {
-      const key = payload.bill;
-      const instance = latest.current.instances.find(i => i.id === key);
+    void clearReminderResponse(pending).catch(report);
+    if (pending.bill) {
+      const key = pending.bill;
+      const instance = reminderInstance(latest.current, key);
       if (!instance) return;
-      if (pending.actionIdentifier === 'snooze' && !instance.state) {
-        apply(d => ({ ...d, instances: d.instances.map(i => i.id === key && !i.state ? { ...i, snooze: addDays(day(), 1) } : i) }), () => flash('Reminder moved to tomorrow'));
-      } else setStack([{ name: pending.actionIdentifier === 'paid' && !instance.state ? 'paid' : 'bill', key }]);
-    } else if (typeof payload.note === 'string') setStack([{ name: 'note', key: payload.note }]);
-    else if (payload.settings) setStack([{ name: 'backup' }]);
+      if (pending.action === 'snooze' && !instance.state) {
+        apply(d => {
+          const current = reminderInstance(d, key);
+          return current && !current.state ? {
+            ...d, instances: replace(d.instances, { ...current, snooze: addDays(day(), 1) }),
+          } : d;
+        }, () => flash('Reminder moved to tomorrow'));
+      } else {
+        const openInstance = () => {
+          const current = latest.current.instances.find(i => i.id === key);
+          if (current) setStack([{ name: pending.action === 'paid' && !current.state ? 'paid' : 'bill', key }]);
+        };
+        if (latest.current.instances.some(i => i.id === key)) openInstance();
+        else apply(d => {
+          const current = reminderInstance(d, key);
+          return current ? { ...d, instances: replace(d.instances, current) } : d;
+        }, openInstance);
+      }
+    } else if (pending.note) setStack([{ name: 'note', key: pending.note }]);
+    else if (pending.backup) setStack([{ name: 'backup' }]);
   }, [loaded, locked, pending]);
 
   useEffect(() => {
@@ -166,6 +186,7 @@ function AppContent() {
     close();
   };
   const openPhoneSettings = () => void Linking.openSettings().catch(report);
+  const openAlarmSettings = () => void openExactReminderSettings().catch(report);
   const billOf = (i: Instance) => data.bills.find(b => b.id === i.bill);
   const due = [...data.instances].filter(i => !i.state && billOf(i)?.active).sort((a, b) => a.due.localeCompare(b.due));
   const paid = data.instances.filter(i => i.state === 'Paid' && i.payment?.date.startsWith(today.slice(0, 7)));
@@ -261,6 +282,7 @@ function AppContent() {
         </Card>
         <Card><Section>Reminders and display</Section>
           <DateField label="Bill reminder time" time value={data.settings.time} set={v => setSettings({ time: v })} />
+          {exactAccess === false && <Button label="Allow on-time reminders" icon="bell" onPress={openAlarmSettings} />}
           <Choices values={['Default text', 'Larger text']} value={data.settings.large ? 'Larger text' : 'Default text'} set={v => setSettings({ large: v === 'Larger text' })} />
         </Card>
         <Card><Section>Privacy and backup</Section>
@@ -278,16 +300,18 @@ function AppContent() {
     body = <><Button label="Back" icon="back" onPress={back} /><PageHeader title={title} />{content}</>;
   } else if (setup < setupDone) {
     body = <SetupPage step={setup} data={data} allowed={allowed} hasLock={hasPin || fingerprint}
-      backupOptions={backupOptions} open={open} onContinue={advance} onAllow={() => permit(true)} onPhoneSettings={openPhoneSettings} />;
+      backupOptions={backupOptions} open={open} onContinue={advance} onAllow={() => permit(true)} onPhoneSettings={openPhoneSettings}
+      onAlarmSettings={exactAccess === false ? openAlarmSettings : undefined} />;
   } else {
     switch (tab) {
       case 'Home': {
         const reminderMessage = !allowed ? 'Notifications are off. Turn them on to get reminders.' :
-          reminderError ? 'Reminders could not be scheduled. Check Alarms & reminders in phone settings.' : undefined;
+          reminderError ? 'Reminders could not be scheduled. Check Alarms & reminders in phone settings.' :
+          exactAccess === false ? 'Reminders may be late. Allow Alarms & reminders to get them on time.' : undefined;
         body = <HomePage data={data} today={today} reminderMessage={reminderMessage} overdue={overdue} week={week}
           paidCount={paid.length} paidTotal={paidTotal}
           needsBackup={needsBackup} renderBill={billCard} open={open}
-          onPhoneSettings={openPhoneSettings} onBackup={backupNow} />;
+          onPhoneSettings={allowed && exactAccess === false ? openAlarmSettings : openPhoneSettings} onBackup={backupNow} />;
         break;
       }
       case 'Bills':

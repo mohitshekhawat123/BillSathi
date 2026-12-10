@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   addMonths, backupAttachments, backupVersion, empty, isBackupData, migrateLegacyData,
-  readBackup, recordPayment, refresh, reminderDay, setBillSkipped, setupDone, status, unpay,
+  readBackup, recordPayment, refresh, reminderDay, reminderInstance, setBillSkipped, setupDone, status, unpay,
 } from '../src/utils/model.ts';
 
 const legacy = JSON.parse(readFileSync(new URL('./fixtures/backup-v1.json', import.meta.url), 'utf8'));
@@ -26,6 +26,26 @@ test('custom cycles use the configured number of days', () => {
   const data = refresh({ ...base, bills: [{ ...bill, cycle: 'Custom days', days: 10 }] }, '2026-02-10');
   assert.deepEqual(data.instances.map(i => i.due), ['2026-01-31', '2026-02-10', '2026-02-20']);
   assert.equal(status(data.instances[1], '2026-02-10'), 'Due today');
+});
+
+test('a notification can open a valid future bill cycle before it exists in storage', () => {
+  const data = refresh(base, '2026-01-25');
+  assert.equal(data.instances.length, 1);
+  assert.deepEqual(reminderInstance(data, 'rent:2026-02-28'), {
+    id: 'rent:2026-02-28', bill: 'rent', due: '2026-02-28', amount: bill.amount,
+  });
+  assert.equal(reminderInstance(data, 'rent:2026-03-30'), undefined);
+  assert.equal(reminderInstance({ ...data, bills: [{ ...bill, active: false }] }, 'rent:2026-02-28'), undefined);
+  assert.equal(reminderInstance({ ...data, bills: [{ ...bill, first: '2026-01-30' }] }, 'rent:2026-03-31'), undefined);
+});
+
+test('a notification preserves stored state and accepts only aligned custom cycles', () => {
+  const data = refresh({ ...base, bills: [{ ...bill, cycle: 'Custom days', days: 10 }] }, '2026-02-10');
+  assert.equal(reminderInstance(data, 'rent:2026-02-10'), data.instances[1]);
+  assert.equal(reminderInstance(data, 'rent:2026-03-02')?.due, '2026-03-02');
+  assert.equal(reminderInstance(data, 'rent:2026-03-01'), undefined);
+  const skipped = setBillSkipped(data, 'rent:2026-02-10', true);
+  assert.equal(reminderInstance(skipped, 'rent:2026-02-10')?.state, 'Skipped');
 });
 
 test('payment records the actual amount once, with optional mode and receipt, and can be undone', () => {

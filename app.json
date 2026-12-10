@@ -2,13 +2,13 @@
   "expo": {
     "name": "BillSaathi",
     "slug": "billsaathi",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.billsaathi.app",
-      "versionCode": 5,
+      "versionCode": 6,
       "allowBackup": false,
       "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
     },

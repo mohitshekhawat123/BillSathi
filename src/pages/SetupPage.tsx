@@ -7,9 +7,10 @@ import { money, type Data } from '../utils/model';
 import type { Screen } from '../utils/navigation';
 import { useColors } from '../components/theme';
 
-export function SetupPage({ step, data, allowed, hasLock, backupOptions, open, onContinue, onAllow, onPhoneSettings }: {
+export function SetupPage({ step, data, allowed, hasLock, backupOptions, open, onContinue, onAllow, onPhoneSettings, onAlarmSettings }: {
   step: number; data: Data; allowed: boolean; hasLock: boolean; backupOptions: ReactNode;
   open: (screen: Screen) => void; onContinue: () => void; onAllow: () => void; onPhoneSettings: () => void;
+  onAlarmSettings?: () => void;
 }) {
   const colors = useColors();
   if (step === 0) return <>
@@ -35,6 +36,7 @@ export function SetupPage({ step, data, allowed, hasLock, backupOptions, open, o
         <PageHeader title="Turn on reminders" subtitle="Allow notifications to hear when your bills are due." />
         <Button label={allowed ? 'Notifications allowed' : 'Allow notifications'} icon={allowed ? 'check' : 'bell'} onPress={onAllow} />
         <Card><Section>Keep reminders working</Section><Muted>In phone settings, choose Unrestricted under Battery for BillSaathi. If your phone offers Alarms &amp; reminders, allow BillSaathi there too.</Muted>
+          {onAlarmSettings && <Button label="Allow on-time reminders" icon="bell" onPress={onAlarmSettings} />}
           <Button label="Open phone settings" icon="settings" onPress={onPhoneSettings} />
         </Card>
       </>;

@@ -43,6 +43,25 @@ export function status(i: Instance, today = day()) {
   return 'Upcoming';
 }
 export const cycles: Record<string, number> = { Monthly: 1, 'Every 2 months': 2, Quarterly: 3, 'Half-yearly': 6, Yearly: 12, 'Custom days': 0 };
+export function billDueDate(bill: Bill, cycle: number) {
+  const months = cycles[bill.cycle];
+  return months ? addMonths(bill.first, cycle * months) : addDays(bill.first, cycle * bill.days);
+}
+
+export function reminderInstance(data: Data, key: string): Instance | undefined {
+  const existing = data.instances.find(instance => instance.id === key);
+  const billId = existing?.bill ?? key.slice(0, -11);
+  const bill = data.bills.find(item => item.id === billId && item.active);
+  if (!bill || existing) return bill ? existing : undefined;
+
+  const due = key.slice(-10);
+  if (!validDate(due) || key !== bill.id + ':' + due || due < bill.first) return;
+  const months = cycles[bill.cycle];
+  const yearMonths = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+  const index = months ? (yearMonths(due) - yearMonths(bill.first)) / months : daysBetween(bill.first, due) / bill.days;
+  if (Number.isInteger(index) && billDueDate(bill, index) === due) return { id: key, bill: bill.id, due, amount: bill.amount };
+}
+
 export function reminderDay(note: Note, n: number) {
   const first = note.reminder!.slice(0, 10);
   switch (note.repeat) {
@@ -59,8 +78,7 @@ export function refresh(data: Data, today = day()): Data {
   const closed = new Set(instances.filter(i => i.state).map(i => i.id));
   for (const bill of data.bills.filter(b => b.active)) {
     for (let n = 0; ; n++) {
-      const months = cycles[bill.cycle];
-      const due = months ? addMonths(bill.first, n * months) : addDays(bill.first, n * bill.days);
+      const due = billDueDate(bill, n);
       const key = bill.id + ':' + due;
       if (!existing.has(key)) instances.push({ id: key, bill: bill.id, due, amount: bill.amount });
       if (due > today && !closed.has(key)) break;

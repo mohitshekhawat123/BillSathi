@@ -6,6 +6,7 @@ import { File, Directory, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { addDays, at, backupAttachments, backupVersion, day, daysBetween, empty, id, isBackupData, migrateLegacyData, money, readBackup, reminderDay, setupDone, type Data } from '../utils/model';
+import { publishNativeReminders } from './nativeReminders';
 
 const connection = async () => {
   const db = await SQLite.openDatabaseAsync('billsaathi.db');
@@ -90,6 +91,7 @@ export async function notificationSetup(request = false) {
   return (request ? await Notifications.requestPermissionsAsync() : await Notifications.getPermissionsAsync()).granted;
 }
 export async function schedule(data: Data) {
+  if (await publishNativeReminders(data)) return;
   if (!(await notificationSetup())) return;
   const today = day();
   const horizon = addDays(today, 90);
