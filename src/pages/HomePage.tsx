@@ -1,22 +1,21 @@
 import React, { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Balances, MoneyTotals } from '../components/MoneySummary';
 import { Button, Card, EmptyState, IconTile, PageHeader, Row, Section, Txt } from '../components/ui';
-import { isReminderToday, type totals } from '../utils/format';
+import { isReminderToday } from '../utils/format';
 import { at, money, type Data, type Instance } from '../utils/model';
 import type { Screen } from '../utils/navigation';
 import { useColors } from '../components/theme';
 
 type Props = {
   data: Data; today: string; reminderMessage?: string; overdue: Instance[]; week: Instance[]; paidCount: number;
-  paidTotal: number; monthTotals: ReturnType<typeof totals>; cashCheckId?: string; needsBackup: boolean;
-  renderBill: (item: Instance) => ReactNode; open: (screen: Screen) => void; onKhata: () => void;
-  onPhoneSettings: () => void; onSkipCash: () => void; onBackup: () => void;
+  paidTotal: number; needsBackup: boolean;
+  renderBill: (item: Instance) => ReactNode; open: (screen: Screen) => void;
+  onPhoneSettings: () => void; onBackup: () => void;
 };
 export function HomePage(props: Props) {
   const colors = useColors();
-  const { data, today, reminderMessage, overdue, week, paidCount, paidTotal, monthTotals, cashCheckId,
-    needsBackup, renderBill, open, onKhata, onPhoneSettings, onSkipCash, onBackup } = props;
+  const { data, today, reminderMessage, overdue, week, paidCount, paidTotal,
+    needsBackup, renderBill, open, onPhoneSettings, onBackup } = props;
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const notes = data.notes.filter(note => isReminderToday(note, today));
@@ -44,9 +43,7 @@ export function HomePage(props: Props) {
     <Card>
       <Row><IconTile icon="check" /><View style={styles.copy}><Section>Paid this month</Section><Txt color={colors.soft}>{paidCount} {paidCount === 1 ? 'bill' : 'bills'} paid</Txt></View><Txt size={26} bold color={colors.green}>{money(paidTotal)}</Txt></Row>
     </Card>
-    <Card><Section>Your money</Section><Balances data={data} /><MoneyTotals value={monthTotals} left={false} /><Button label="Open Khata" icon="khata" onPress={onKhata} /></Card>
     {!!notes.length && <View style={styles.group}><Section>Today’s reminders</Section>{notes.map(note => <Button key={note.id} icon="bell" label={(note.reminder?.slice(11) ?? '') + ' · ' + (note.title || note.body || 'Open note')} onPress={() => open({ name: 'note', key: note.id })} />)}</View>}
-    {cashCheckId && <Card><Section>How much cash do you have now?</Section><Row><Button label="Check cash" onPress={() => open({ name: 'correct', key: cashCheckId })} /><Button label="Skip this week" onPress={onSkipCash} /></Row></Card>}
     {needsBackup && <Card><Section>Time for a backup</Section><Button label="Back up now" onPress={onBackup} /></Card>}
   </>;
 }

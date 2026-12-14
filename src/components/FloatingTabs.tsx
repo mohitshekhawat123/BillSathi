@@ -5,7 +5,7 @@ import { tabs, type Tab } from '../utils/navigation';
 import { Txt } from './ui';
 import { useColors } from './theme';
 
-const icons: Record<Tab, IconName> = { Home: 'home', Bills: 'bills', Khata: 'khata', Notes: 'notes' };
+const icons: Record<Tab, IconName> = { Home: 'home', Bills: 'bills', Notes: 'notes' };
 
 export function FloatingTabs({ active, onTab, visible, bottom, onLayout }: {
   active: Tab; onTab: (tab: Tab) => void; visible: boolean; bottom: number; onLayout: (event: LayoutChangeEvent) => void;

@@ -70,7 +70,7 @@ export function BillForm({ item, category = 'Other', save }: { item?: Bill; cate
       {showOptions && <>
         <Field label="Days before due date to remind" value={offsets} onChangeText={setOffsets} placeholder="3, 1, 0" />
         <Choices values={['Pay myself', 'Auto-pay']} value={bill.autopay ? 'Auto-pay' : 'Pay myself'} set={value => update('autopay', value === 'Auto-pay')} />
-        {bill.autopay && <Muted>BillSaathi records the expected payment from your first bank account. Undo it if the debit fails.</Muted>}
+        {bill.autopay && <Muted>Check that auto-pay went through, then mark this bill as Paid.</Muted>}
         <Field label="Official payment link (optional)" value={bill.link} onChangeText={value => update('link', value)} keyboardType="url" autoCapitalize="none" />
         <Field label="Note (optional)" value={bill.note} onChangeText={value => update('note', value)} multiline />
       </>}

@@ -1,6 +1,6 @@
 {
   "name": "billsathi",
-  "version": "1.2.1",
+  "version": "1.4.0",
   "main": "index.js",
   "scripts": {
     "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/model.test.mjs",
