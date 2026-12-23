@@ -54,7 +54,7 @@ export const useColors = () => useTheme().colors;
 export function useAppTheme(preference: ThemePreference) {
   const nativeScheme = useColorScheme();
   useEffect(() => {
-    Appearance.setColorScheme(preference === 'system' ? null : preference);
+    Appearance.setColorScheme(preference === 'system' ? 'auto' : preference);
   }, [preference]);
   const scheme = preference === 'system' ? nativeScheme : preference;
   return scheme === 'dark' ? themes.dark : themes.light;
