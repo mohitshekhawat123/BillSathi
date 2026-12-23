@@ -4,12 +4,18 @@ import { DateField } from '../../components/FormFields';
 import { Button, Card, Choices, Field, IconTile, Muted, Row, Section, Txt } from '../../components/ui';
 import { billIcon } from '../../icons/billIcons';
 import { invalid } from '../../utils/errors';
-import { amountOf, cycles, day, id, validPaymentLink, type Bill } from '../../utils/model';
+import { amountOf, cycles, day, id, validDate, validPaymentLink, type Bill } from '../../utils/model';
 
 const linked = new Set(['Electricity', 'Water', 'Wi-Fi', 'Gas', 'Mobile', 'DTH']);
-const defaultKind = (category: string) => linked.has(category) ? 'Linked' : 'Manual';
+const defaultKind = (category: string): Bill['kind'] => linked.has(category) ? 'Linked' : 'Manual';
 
-export function BillForm({ item, category = 'Other', save }: { item?: Bill; category?: string; save: (bill: Bill) => void }) {
+interface BillFormProps {
+  item?: Bill;
+  category?: string;
+  save: (bill: Bill) => void;
+}
+
+export function BillForm({ item, category = 'Other', save }: BillFormProps) {
   const [bill, setBill] = useState<Bill>(() => item ?? {
     id: id(), name: category === 'Other' ? '' : category, category, kind: defaultKind(category), provider: '', consumer: '',
     amount: 0, fixed: true, first: day(), cycle: 'Monthly', days: 30, offsets: [3, 1, 0], autopay: false,
@@ -22,7 +28,7 @@ export function BillForm({ item, category = 'Other', save }: { item?: Bill; cate
   const [showOptions, setShowOptions] = useState(Boolean(bill.link || bill.note || bill.autopay || offsets !== '3, 1, 0'));
 
   const update = <K extends keyof Bill>(key: K, value: Bill[K]) => setBill(old => ({ ...old, [key]: value }));
-  function selectCategory(value: string) {
+  function selectCategory(value: string): void {
     setBill(old => ({
       ...old, category: value,
       name: !old.name || old.name === old.category ? (value === 'Other' ? '' : value) : old.name,
@@ -30,10 +36,11 @@ export function BillForm({ item, category = 'Other', save }: { item?: Bill; cate
     }));
     setShowCategories(false);
   }
-  function submit() {
+  function submit(): void {
     const cents = amountOf(amount);
     const reminders = offsets.trim() ? offsets.split(',').map(value => value.trim()) : [];
     if (!bill.name.trim() || !Number.isFinite(cents) || cents < 0) return invalid('Enter a bill name and a valid amount.');
+    if (!validDate(bill.first)) return invalid('Choose a valid due date or plan expiry.');
     if (bill.cycle === 'Custom days' && (!/^\d+$/.test(days) || Number(days) < 1 || Number(days) > 3650)) return invalid('Enter 1 to 3,650 days.');
     if (reminders.some(value => !/^\d+$/.test(value) || Number(value) > 365)) return invalid('Enter reminder days from 0 to 365, separated by commas.');
     if (bill.link.trim() && !validPaymentLink(bill.link.trim())) return invalid('Use an HTTPS or UPI payment link.');

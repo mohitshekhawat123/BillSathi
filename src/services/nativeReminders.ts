@@ -56,7 +56,7 @@ export async function openExactReminderSettings() { await native?.openExactSetti
 
 function fromExpo(response: Notifications.NotificationResponse): ReminderResponse {
   const { request, date } = response.notification;
-  const payload = request.content.data;
+  const payload = request.content.data ?? {};
   return {
     source: 'expo', id: [request.identifier, date, response.actionIdentifier].join(':'), action: response.actionIdentifier,
     bill: typeof payload.bill === 'string' ? payload.bill : undefined,

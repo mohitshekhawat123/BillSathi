@@ -52,7 +52,18 @@ Device tests used Android 16 (API 36) emulators and synthetic data. Physical pho
 | Gradle `:billsaathi-reminders:testReleaseUnitTest` | Pass. 7 tests, covering later cycles, overdue alerts, snooze, paid and skipped cycles, recurring notes, time-zone arithmetic, same-day catch-up, leap dates and month-end clamping. |
 | Gradle `:app:assembleRelease` | Pass. Android release APK built for ARM64 and x86-64, and its signature verified. It uses the local test key. |
 
-### End-to-end results
+### Standalone build tested on 23 December 2026
+
+The 1.4.0 APK for ARM64 and x86-64 passed signature verification with the same local test certificate as the previous build. The 13 model tests, TypeScript check, Android export and 7 native tests passed. The current Android project exposes the native tests through `:billsaathi-reminders:testDebugUnitTest`. The device checks below used the standalone release APK on a separate Android 16 emulator with synthetic data.
+
+- A new electricity bill retained its amount and 31 December due date after a cold start.
+- A note captured a simulated camera photo and a voice recording. The exported JSON contained JPEG and M4A data. After restoring it, the photo appeared and audio playback started.
+- With exact alarms allowed, a one-time note arrived during forced deep idle with no BillSaathi process running. After a reboot, both the due-today and overdue notifications arrived before the app was opened.
+- Paid opened the confirmation form. The exported backup contained the saved payment and the next-day snooze from Remind Tomorrow.
+- With exact alarms disabled, the emulator clock was advanced to 20 seconds before the next day's reminder and Android was forced into deep idle. The snoozed alert was observed 16 seconds after its scheduled time. The paid bill stayed clear. This single run does not establish a delivery bound on physical phones.
+- The saved app PIN and a simulated fingerprint each unlocked the app after separate cold starts.
+
+### Earlier end-to-end results
 
 | Scenario | Result |
 | --- | --- |

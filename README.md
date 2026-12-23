@@ -4,7 +4,7 @@ BillSaathi is an Android-first household app for bills and notes. Its data lives
 
 ## Run on Android
 
-Use Node.js 22, JDK 17, and an Android SDK with an emulator or a USB-debugging device. Then run:
+Use Node.js 22.13 or later in the 22.x series, JDK 17, Android SDK Platform 37.0, and Build-Tools 37.0.0. Start your emulator from Android Studio's Device Manager or connect a phone with USB debugging enabled. Then run:
 
 ```sh
 npm ci
@@ -44,6 +44,12 @@ See the [notification reliability review](docs/NOTIFICATION_RELIABILITY.md) and 
 npm test
 npm run typecheck
 npm run bundle:android
+```
+
+After the first Android build, run the native reminder tests from the project root in PowerShell.
+
+```powershell
+.\android\gradlew.bat -p android :billsaathi-reminders:testDebugUnitTest
 ```
 
 On a physical Android phone, check notification delivery while the app is closed and after a reboot. Also check camera and microphone permissions, notification actions, fingerprint unlock, and backup restore with photo and voice attachments.
