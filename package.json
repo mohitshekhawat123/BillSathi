@@ -10,6 +10,7 @@
     "bundle:android": "expo export --platform android --output-dir .expo/android-export"
   },
   "dependencies": {
+    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@react-native-community/datetimepicker": "9.2.1",
     "@types/react": "~19.3.0",
     "expo": "^58.1.3",

@@ -1,1 +1,1 @@
-export const templates = ['Electricity', 'Water', 'Wi-Fi', 'Gas', 'Mobile', 'DTH', 'Rent', 'Maintenance', 'Maid', 'Insurance', 'Other'];
+export const templates = ['Electricity', 'Mobile', 'Wi-Fi', 'Gas', 'Water', 'DTH', 'Credit card', 'Rent', 'Insurance', 'Maintenance', 'Loan EMI', 'School fees', 'Maid', 'Other'];

@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { AppIcon } from '../../icons/AppIcon';
+import { useColors } from '../../components/theme';
+import { ActionMenu } from '../../components/ActionMenu';
 import { BillTemplates } from '../../components/BillTemplates';
 import { DateField } from '../../components/FormFields';
 import { Button, Card, Choices, Field, IconTile, Muted, Row, Section, Txt } from '../../components/ui';
@@ -21,6 +25,8 @@ export function BillForm({ item, category = 'Other', save }: BillFormProps) {
     amount: 0, fixed: true, first: day(), cycle: 'Monthly', days: 30, offsets: [3, 1, 0], autopay: false,
     link: '', note: '', active: true,
   });
+  const c = useColors();
+  const [showProvider, setShowProvider] = useState(!!(item?.consumer || item?.provider));
   const [amount, setAmount] = useState(item ? String(item.amount / 100) : '');
   const [offsets, setOffsets] = useState(bill.offsets.join(', '));
   const [days, setDays] = useState(String(bill.days));
@@ -49,31 +55,59 @@ export function BillForm({ item, category = 'Other', save }: BillFormProps) {
 
   return <>
     <Card>
-      <Row><IconTile icon={billIcon(bill.category)} /><Section>{bill.category === 'Other' ? 'Bill details' : bill.category}</Section></Row>
-      <Button label={showCategories ? 'Hide categories' : 'Choose category'} icon="expand" onPress={() => setShowCategories(value => !value)} />
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: showCategories }}
+        onPress={() => setShowCategories(value => !value)}>
+        <Row>
+          <IconTile icon={billIcon(bill.category)} />
+          <View style={{ flex: 1 }}><Section>{bill.category === 'Other' ? 'Choose category' : bill.category}</Section></View>
+          <AppIcon name="expand" color={c.soft} size={18} />
+        </Row>
+      </Pressable>
       {showCategories && <BillTemplates selected={bill.category} onSelect={selectCategory} />}
       <Field label="Bill name" value={bill.name} onChangeText={value => update('name', value)} />
-      <Txt bold>Bill type</Txt>
+      <Muted>Bill type</Muted>
       <Choices values={['Linked', 'Manual', 'Prepaid']} value={bill.kind} set={value => update('kind', value)} />
       {bill.kind !== 'Manual' && <>
-        <Muted>Enter provider details from your latest bill or recharge confirmation.</Muted>
-        <Field label="Provider (optional)" value={bill.provider} onChangeText={value => update('provider', value)} />
-        <Field label="Consumer or account number (optional)" value={bill.consumer} onChangeText={value => update('consumer', value)} />
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: showProvider }}
+          onPress={() => setShowProvider(!showProvider)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Row>
+            <Txt color={c.accent} size={14} style={{ flex: 1 }}>{showProvider ? 'Hide provider details' : 'Provider and account (optional)'}</Txt>
+            <AppIcon name={showProvider ? 'close' : 'expand'} color={c.accent} size={17} />
+          </Row>
+        </Pressable>
+        {showProvider && <>
+          <Field label="Provider (optional)" value={bill.provider} onChangeText={value => update('provider', value)} />
+          <Field label="Consumer or account number (optional)" value={bill.consumer} onChangeText={value => update('consumer', value)} />
+        </>}
       </>}
     </Card>
     <Card>
-      <Section>Amount and due date</Section>
       <Field label="Usual amount (₹)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
       <Choices values={['Fixed amount', 'Amount changes']} value={bill.fixed ? 'Fixed amount' : 'Amount changes'} set={value => update('fixed', value === 'Fixed amount')} />
       <DateField label={bill.kind === 'Prepaid' ? 'Plan expiry' : 'First due date'} value={bill.first} set={value => update('first', value)} />
-      <Txt bold>Repeats</Txt>
-      <Choices values={Object.keys(cycles)} value={bill.cycle} set={value => update('cycle', value)} />
+      <ActionMenu label="Repeats" trigger={open =>
+        <Pressable accessibilityRole="button" onPress={open} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Row>
+            <Txt bold size={14} style={{ flex: 1 }}>Repeats</Txt>
+            <Txt color={c.accent}>{bill.cycle}</Txt>
+            <AppIcon name="expand" color={c.accent} size={17} />
+          </Row>
+        </Pressable>}
+        actions={Object.keys(cycles).map(value => ({
+          label: value, icon: value === bill.cycle ? 'check' : 'repeat', onPress: () => update('cycle', value),
+        }))} />
       {bill.cycle === 'Custom days' && <Field label="Days between bills" keyboardType="number-pad" value={days} onChangeText={setDays} />}
     </Card>
     <Card>
-      <Section>Reminders and payment</Section>
-      {!showOptions && <Muted>{offsets ? 'Reminder days before due date: ' + offsets + '.' : 'No advance reminder days.'}</Muted>}
-      <Button label={showOptions ? 'Hide options' : 'Edit reminders and payment'} icon="expand" onPress={() => setShowOptions(value => !value)} />
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: showOptions }} onPress={() => setShowOptions(!showOptions)}>
+        <Row>
+          <View style={{ flex: 1, gap: 5 }}>
+            <Txt bold>Reminders and payment</Txt>
+            {!showOptions && <Muted>{offsets ? offsets.split(',').map(v => Number(v) ? Number(v) + 'd before' : 'On due date').join(' · ') : 'No advance reminders'}</Muted>}
+          </View>
+          <AppIcon name={showOptions ? 'close' : 'expand'} color={c.soft} size={18} />
+        </Row>
+      </Pressable>
       {showOptions && <>
         <Field label="Days before due date to remind" value={offsets} onChangeText={setOffsets} placeholder="3, 1, 0" />
         <Choices values={['Pay myself', 'Auto-pay']} value={bill.autopay ? 'Auto-pay' : 'Pay myself'} set={value => update('autopay', value === 'Auto-pay')} />
