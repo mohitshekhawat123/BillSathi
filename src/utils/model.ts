@@ -74,17 +74,26 @@ export function reminderDay(note: Note, n: number) {
 }
 export function refresh(data: Data, today = day()): Data {
   const instances = [...data.instances];
-  const existing = new Set(instances.map(i => i.id));
+  const existing = new Map(instances.map(i => [i.id, i.due]));
   const closed = new Set(instances.filter(i => i.state).map(i => i.id));
   for (const bill of data.bills.filter(b => b.active)) {
     for (let n = 0; ; n++) {
       const due = billDueDate(bill, n);
       const key = bill.id + ':' + due;
       if (!existing.has(key)) instances.push({ id: key, bill: bill.id, due, amount: bill.amount });
-      if (due > today && !closed.has(key)) break;
+      if (due > today && !closed.has(key) && (existing.get(key) ?? due) > today) break;
     }
   }
   return instances.length === data.instances.length ? data : { ...data, instances };
+}
+export function applyQuote(data: Data, key: string, quote: { amountPaise: number; dueDate: string }): Data {
+  const current = data.instances.find(i => i.id === key);
+  if (!current || current.state || !validDate(quote.dueDate) ||
+      !Number.isSafeInteger(quote.amountPaise) || quote.amountPaise < 0) return data;
+  // Keep the recurrence key stable for native notifications and payment history.
+  return { ...data, instances: replace(data.instances, {
+    ...current, amount: quote.amountPaise, due: quote.dueDate, snooze: undefined,
+  }) };
 }
 export function recordPayment(data: Data, key: string, payment: Payment): Data {
   const instance = data.instances.find(i => i.id === key);

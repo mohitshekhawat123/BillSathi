@@ -1,0 +1,222 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  MEMBER
+  VIEWER
+}
+
+enum Kind {
+  POSTPAID
+  PREPAID
+  MANUAL
+}
+
+enum Category {
+  ELECTRICITY
+  WATER
+  BROADBAND
+  MOBILE
+  DTH
+  GAS
+  OTHER
+}
+
+enum LinkStatus {
+  PENDING_VALIDATION
+  LINKED
+  VALIDATION_FAILED
+  UNLINKED
+}
+
+enum QuoteStatus {
+  READY
+  EXPIRED
+  PAID
+  FAILED
+}
+
+enum OrderStatus {
+  CREATED
+  CHECKOUT_PENDING
+  CAPTURED
+  SETTLEMENT_PENDING
+  PAID
+  FAILED
+  REFUND_PENDING
+  REFUNDED
+}
+
+model Household {
+  id        String            @id @default(uuid()) @db.Uuid
+  name      String
+  members   HouseholdMember[]
+  devices   Device[]
+  links     BillLink[]
+  orders    PaymentOrder[]
+  logs      AuditLog[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+}
+
+model User {
+  id          String            @id @default(uuid()) @db.Uuid
+  displayName String
+  email       String?           @unique
+  phone       String?           @unique
+  members     HouseholdMember[]
+  devices     Device[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+}
+
+model HouseholdMember {
+  householdId String    @db.Uuid
+  household   Household @relation(fields: [householdId], references: [id])
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id])
+  role        Role
+  createdAt   DateTime  @default(now())
+
+  @@id([householdId, userId])
+}
+
+model Device {
+  id               String         @id @default(uuid()) @db.Uuid
+  householdId      String         @db.Uuid
+  household        Household      @relation(fields: [householdId], references: [id])
+  userId           String?        @db.Uuid
+  user             User?          @relation(fields: [userId], references: [id])
+  name             String
+  platform         String
+  deviceSecretHash String
+  lastSeenAt       DateTime       @default(now())
+  revokedAt        DateTime?
+  tokens           RefreshToken[]
+  logs             AuditLog[]
+  links            BillLink[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+}
+
+model RefreshToken {
+  id                String        @id @default(uuid()) @db.Uuid
+  deviceId          String        @db.Uuid
+  device            Device        @relation(fields: [deviceId], references: [id])
+  familyId          String        @db.Uuid
+  tokenHash         String        @unique
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  replacedByTokenId String?       @unique @db.Uuid
+  replacement       RefreshToken? @relation("Rotation", fields: [replacedByTokenId], references: [id])
+  previous          RefreshToken? @relation("Rotation")
+  createdAt         DateTime      @default(now())
+
+  @@index([deviceId, familyId])
+}
+
+model AuditLog {
+  id          String     @id @default(uuid()) @db.Uuid
+  householdId String?    @db.Uuid
+  household   Household? @relation(fields: [householdId], references: [id])
+  deviceId    String?    @db.Uuid
+  device      Device?    @relation(fields: [deviceId], references: [id])
+  action      String
+  metadata    Json       @default("{}")
+  createdAt   DateTime   @default(now())
+}
+
+model BillLink {
+  id                      String         @id @default(uuid()) @db.Uuid
+  householdId             String         @db.Uuid
+  household               Household      @relation(fields: [householdId], references: [id])
+  createdByDeviceId       String         @db.Uuid
+  createdByDevice         Device         @relation(fields: [createdByDeviceId], references: [id])
+  localBillId             String
+  kind                    Kind
+  category                Category
+  providerName            String
+  billerId                String?
+  consumerNumberEncrypted String
+  consumerNumberMasked    String
+  currentExpiryDate       DateTime?      @db.Date
+  status                  LinkStatus     @default(PENDING_VALIDATION)
+  capabilities            Json
+  lastFetchedAt           DateTime?
+  lastFetchStatus         String?
+  idempotencyKey          String?
+  requestHash             String?
+  quotes                  BillQuote[]
+  plans                   RechargePlan[]
+  orders                  PaymentOrder[]
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+
+  // Active local bill uniqueness uses a partial index in the migration.
+  @@unique([householdId, createdByDeviceId, idempotencyKey])
+}
+
+model BillQuote {
+  id                 String         @id @default(uuid()) @db.Uuid
+  billLinkId         String         @db.Uuid
+  billLink           BillLink       @relation(fields: [billLinkId], references: [id])
+  providerReference  String?
+  amountPaise        Int
+  currency           String         @default("INR")
+  dueDate            DateTime?      @db.Date
+  billPeriod         String?
+  customerNameMasked String?
+  status             QuoteStatus    @default(READY)
+  expiresAt          DateTime
+  fetchedAt          DateTime       @default(now())
+  rawProviderStatus  String?
+  orders             PaymentOrder[]
+
+  @@index([billLinkId])
+}
+
+model RechargePlan {
+  id               String         @id @default(uuid()) @db.Uuid
+  billLinkId       String         @db.Uuid
+  billLink         BillLink       @relation(fields: [billLinkId], references: [id])
+  providerPlanId   String
+  pricePaise       Int
+  validityDays     Int?
+  benefits         String
+  catalogExpiresAt DateTime
+  fetchedAt        DateTime       @default(now())
+  orders           PaymentOrder[]
+
+  @@index([billLinkId])
+}
+
+model PaymentOrder {
+  id                String        @id @default(uuid()) @db.Uuid
+  householdId       String        @db.Uuid
+  household         Household     @relation(fields: [householdId], references: [id])
+  billLinkId        String        @db.Uuid
+  billLink          BillLink      @relation(fields: [billLinkId], references: [id])
+  quoteId           String?       @db.Uuid
+  quote             BillQuote?    @relation(fields: [quoteId], references: [id])
+  planId            String?       @db.Uuid
+  plan              RechargePlan? @relation(fields: [planId], references: [id])
+  amountPaise       Int
+  feePaise          Int
+  totalPaise        Int
+  currency          String        @default("INR")
+  status            OrderStatus   @default(CREATED)
+  idempotencyKey    String
+  gatewayOrderId    String?
+  providerReference String?
+  bbpsReference     String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@unique([householdId, idempotencyKey])
+}

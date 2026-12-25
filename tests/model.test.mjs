@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  addMonths, backupAttachments, backupVersion, empty, isBackupData, migrateLegacyData,
+  applyQuote, addMonths, backupAttachments, backupVersion, empty, isBackupData, migrateLegacyData,
   readBackup, recordPayment, refresh, reminderDay, reminderInstance, setBillSkipped, setupDone, status, unpay,
 } from '../src/utils/model.ts';
 
@@ -13,6 +13,19 @@ const bill = {
   offsets: [3, 1, 0], autopay: false, link: '', note: '', active: true,
 };
 const base = { ...empty, bills: [bill] };
+
+test('approved quote keeps cycle identity, recurrence, closed records and backups intact', () => {
+  const d = refresh(base, '2026-01-20');
+  const key = d.instances[0].id;
+  const quote = { amountPaise: 20200, dueDate: '2026-01-21' };
+  const updated = refresh(applyQuote(d, key, quote), '2026-01-22');
+  assert.deepEqual(updated.instances.map(i => i.due), ['2026-01-21', '2026-02-28']);
+  assert.equal(reminderInstance(updated, key).amount, 20200);
+  assert.equal(updated.instances[1].amount, bill.amount);
+  assert.equal(isBackupData(updated), true);
+  const paid = recordPayment(updated, key, { date: '2026-01-21', amount: 20200 });
+  assert.equal(applyQuote(paid, key, quote), paid);
+});
 
 test('February clamps a 31st cycle and March returns to its original day', () => {
   assert.equal(addMonths('2024-01-31', 1), '2024-02-29');

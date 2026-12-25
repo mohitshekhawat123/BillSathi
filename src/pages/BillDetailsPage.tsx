@@ -1,3 +1,5 @@
+import { configured, type Quote } from '../services/billApi';
+import { BillLookup } from '../components/BillLookup';
 import { Pressable, Switch, View } from 'react-native';
 import { ActionMenu } from '../components/ActionMenu';
 import { ActionRow, Group, IconButton, Title } from '../components/ui';
@@ -10,7 +12,8 @@ import { at, daysBetween, money, status, type Bill, type Instance } from '../uti
 import { billStatusColors, useColors } from '../components/theme';
 
 export function BillDetailsPage({ back, time, onAuto, bill, instance, instances, today, onPay, onPaid, onAmount, onSnooze,
-  onSkip, onUndoPayment, onRestore, onEdit, onTogglePause }: {
+  onSkip, onUndoPayment, onRestore, onEdit, onTogglePause, onQuote, startLookup }: {
+  onQuote: (quote: Quote) => void; startLookup?: boolean;
   back: () => void; time: string; onAuto: () => void; bill: Bill; instance: Instance; instances: Instance[]; today: string;
   onPay?: () => void; onPaid: () => void; onAmount: () => void; onSnooze: () => void; onSkip: () => void;
   onUndoPayment: () => void; onRestore: () => void; onEdit: () => void; onTogglePause: () => void;
@@ -60,6 +63,8 @@ export function BillDetailsPage({ back, time, onAuto, bill, instance, instances,
         </View>)}</View>
       </>}
     </Card>
+    {configured && !instance.state && bill.kind !== 'Manual' &&
+      <BillLookup bill={bill} instance={instance} update={onQuote} start={startLookup} />}
     <Group>
       <ActionRow label={'Repeats · ' + (bill.cycle === 'Custom days' ? 'Every ' + bill.days + ' days' : bill.cycle)} icon="calendar" onPress={onEdit} />
       <ActionRow label={'Reminders · ' + clockLabel(time) + '\n' + (bill.offsets.map(d => d ? d + 'd before' : 'On the day').join(', ') || 'None')} icon="bell" onPress={onEdit} />

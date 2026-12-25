@@ -182,7 +182,7 @@ private fun parsePlan(raw: String): ReminderPlan {
   fun JSONArray.objects() = (0 until length()).map(::getJSONObject)
   val bills = json.getJSONArray("bills").objects().map { bill ->
     val exceptions = bill.getJSONArray("exceptions").objects().associate { row ->
-      Day.parse(row.getString("due")) to ExceptionDate(row.getBoolean("closed"), row.getLong("amount"), row.date("snooze"))
+      Day.parse(row.getString("due")) to ExceptionDate(row.getBoolean("closed"), row.getLong("amount"), row.date("snooze"), row.date("adjustedDue"))
     }
     val offsets = bill.getJSONArray("offsets")
     BillRule(

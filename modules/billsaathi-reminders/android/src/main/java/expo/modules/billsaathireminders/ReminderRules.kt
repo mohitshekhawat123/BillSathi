@@ -65,7 +65,7 @@ internal data class Cycle(val first: Day, val months: Int = 0, val days: Int = 0
   }
 }
 
-internal data class ExceptionDate(val closed: Boolean, val amount: Long, val snooze: Day?)
+internal data class ExceptionDate(val closed: Boolean, val amount: Long, val snooze: Day?, val adjustedDue: Day? = null)
 internal data class BillRule(
   val id: String, val name: String, val kind: String, val amount: Long, val autoPay: Boolean,
   val cycle: Cycle, val offsets: Set<Int>, val exceptions: Map<Day, ExceptionDate> = emptyMap(),
@@ -110,21 +110,29 @@ internal fun nextReminders(plan: ReminderPlan, from: Long, zone: TimeZone, sent:
         val due = bill.cycle.date(index++)
         val reminderDay = due + -offset.toLong()
         val state = bill.exceptions[due]
-        if (state?.closed == true || state?.snooze?.let { reminderDay < it } == true) continue
+        if (state?.closed == true || state?.adjustedDue != null || state?.snooze?.let { reminderDay < it } == true) continue
         if (offerBill(reminderDay, due)) break
       }
     }
     for ((due, state) in bill.exceptions) {
+      val adjusted = state.adjustedDue
+      if (!state.closed && adjusted != null) {
+        for (offset in if (bill.autoPay) bill.offsets + 0 else bill.offsets) {
+          val date = adjusted + -offset.toLong()
+          if (state.snooze == null || date >= state.snooze) offerBill(date, due)
+        }
+      }
       val snooze = state.snooze
       if (!state.closed && snooze != null && snooze >= billStart) offerBill(snooze, due)
     }
     var index = 0
-    while (bill.exceptions[bill.cycle.date(index)]?.closed == true) index++
+    while (bill.exceptions[bill.cycle.date(index)]?.let { it.closed || it.adjustedDue != null } == true) index++
     val oldest = bill.cycle.date(index)
     // An edited recurrence can leave a snoozed bill with an existing, off-cycle date.
-    val overdueTarget = bill.exceptions.filter { (due, state) -> !state.closed && due < oldest }.keys.minOrNull() ?: oldest
+    fun effective(key: Day) = bill.exceptions[key]?.adjustedDue ?: key
+    val overdueTarget = (bill.exceptions.filterValues { !it.closed }.keys + oldest).minBy { effective(it) }
     val snooze = bill.exceptions[overdueTarget]?.snooze
-    var reminderDay = maxOf(billStart, overdueTarget + 1, snooze ?: billStart)
+    var reminderDay = maxOf(billStart, effective(overdueTarget) + 1, snooze ?: billStart)
     while (!offerBill(reminderDay, overdueTarget)) reminderDay += 1
   }
 
@@ -168,7 +176,8 @@ internal fun dueReminders(plan: ReminderPlan, armed: Long, now: Long, zone: Time
   }
 }
 
-private fun billMessage(bill: BillRule, day: Day, due: Day): String {
+private fun billMessage(bill: BillRule, day: Day, anchor: Day): String {
+  val due = bill.exceptions[anchor]?.adjustedDue ?: anchor
   val left = due - day
   if (bill.autoPay) return when {
     left == 0L -> "Auto-pay due today. Keep balance ready."
@@ -181,6 +190,6 @@ private fun billMessage(bill: BillRule, day: Day, due: Day): String {
     else -> "in $left days"
   }
   if (bill.kind == "Prepaid") return if (left < 0) "Your plan has ended. Recharge needed." else "Your plan ends $whenText. Recharge needed."
-  val amount = NumberFormat.getNumberInstance(Locale("en", "IN")).format((bill.exceptions[due]?.amount ?: bill.amount) / 100.0)
+  val amount = NumberFormat.getNumberInstance(Locale("en", "IN")).format((bill.exceptions[anchor]?.amount ?: bill.amount) / 100.0)
   return if (left < 0) "₹$amount is overdue." else "₹$amount due $whenText."
 }

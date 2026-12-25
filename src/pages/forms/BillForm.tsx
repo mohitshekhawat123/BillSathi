@@ -16,10 +16,11 @@ const defaultKind = (category: string): Bill['kind'] => linked.has(category) ? '
 interface BillFormProps {
   item?: Bill;
   category?: string;
-  save: (bill: Bill) => void;
+  allowLookup?: boolean;
+  save: (bill: Bill, startLookup?: boolean) => void;
 }
 
-export function BillForm({ item, category = 'Other', save }: BillFormProps) {
+export function BillForm({ item, category = 'Other', save, allowLookup }: BillFormProps) {
   const [bill, setBill] = useState<Bill>(() => item ?? {
     id: id(), name: category === 'Other' ? '' : category, category, kind: defaultKind(category), provider: '', consumer: '',
     amount: 0, fixed: true, first: day(), cycle: 'Monthly', days: 30, offsets: [3, 1, 0], autopay: false,
@@ -42,7 +43,7 @@ export function BillForm({ item, category = 'Other', save }: BillFormProps) {
     }));
     setShowCategories(false);
   }
-  function submit(): void {
+  function submit(startLookup = false): void {
     const cents = amountOf(amount);
     const reminders = offsets.trim() ? offsets.split(',').map(value => value.trim()) : [];
     if (!bill.name.trim() || !Number.isFinite(cents) || cents < 0) return invalid('Enter a bill name and a valid amount.');
@@ -50,7 +51,7 @@ export function BillForm({ item, category = 'Other', save }: BillFormProps) {
     if (bill.cycle === 'Custom days' && (!/^\d+$/.test(days) || Number(days) < 1 || Number(days) > 3650)) return invalid('Enter 1 to 3,650 days.');
     if (reminders.some(value => !/^\d+$/.test(value) || Number(value) > 365)) return invalid('Enter reminder days from 0 to 365, separated by commas.');
     if (bill.link.trim() && !validPaymentLink(bill.link.trim())) return invalid('Use an HTTPS or UPI payment link.');
-    save({ ...bill, name: bill.name.trim(), amount: cents, days: Number(days) || 30, offsets: [...new Set(reminders.map(Number))], link: bill.link.trim() });
+    save({ ...bill, name: bill.name.trim(), amount: cents, days: Number(days) || 30, offsets: [...new Set(reminders.map(Number))], link: bill.link.trim() }, startLookup);
   }
 
   return <>
@@ -76,6 +77,7 @@ export function BillForm({ item, category = 'Other', save }: BillFormProps) {
           </Row>
         </Pressable>
         {showProvider && <>
+          <Muted>Local details appear in backups. Enter mock numbers separately when linking.</Muted>
           <Field label="Provider (optional)" value={bill.provider} onChangeText={value => update('provider', value)} />
           <Field label="Consumer or account number (optional)" value={bill.consumer} onChangeText={value => update('consumer', value)} />
         </>}
@@ -116,6 +118,7 @@ export function BillForm({ item, category = 'Other', save }: BillFormProps) {
         <Field label="Note (optional)" value={bill.note} onChangeText={value => update('note', value)} multiline />
       </>}
     </Card>
-    <Button label="Save bill" icon="check" solid onPress={submit} />
+    <Button label="Save bill" icon="check" solid onPress={() => submit()} />
+    {allowLookup && !item && bill.kind !== 'Manual' && <Button label="Save and link bill" onPress={() => submit(true)} />}
   </>;
 }

@@ -1,3 +1,5 @@
+import { OnlineSetup } from './src/components/BillLookup';
+import { configured } from './src/services/billApi';
 import { DesignIcon } from './src/icons/DesignIcon';
 import { IconButton, Row, Txt, ActionRow, Group } from './src/components/ui';
 import { useFonts, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
@@ -29,7 +31,7 @@ import { NoteForm } from './src/pages/forms/NoteForm';
 import { AmountForm, LockForm, pinKey, biometricKey } from './src/pages/forms/SettingsForms';
 import { report } from './src/utils/errors';
 import { dateLabel } from './src/utils/format';
-import { addDays, day, daysBetween, empty, recordPayment, refresh, reminderInstance, replace, setBillSkipped, setupDone, status, unpay, validPaymentLink, type Bill, type Data, type Instance } from './src/utils/model';
+import { applyQuote, addDays, day, daysBetween, empty, recordPayment, refresh, reminderInstance, replace, setBillSkipped, setupDone, status, unpay, validPaymentLink, type Bill, type Data, type Instance } from './src/utils/model';
 import type { Screen, Tab } from './src/utils/navigation';
 
 type Mutation = (d: Data) => Data;
@@ -211,7 +213,7 @@ function AppContent() {
       flash('Bill skipped', d => setBillSkipped(d, i.id, false));
     });
   }
-  function saveBill(b: Bill) {
+  function saveBill(b: Bill, startLookup = false) {
     apply(d => {
       const old = d.bills.find(v => v.id === b.id);
       const recurrenceChanged = old && (old.first !== b.first || old.days !== b.days || old.cycle !== b.cycle);
@@ -219,6 +221,10 @@ function AppContent() {
       return { ...d, bills: replace(d.bills, b), instances };
     }, () => {
       if (setup <= 1 && screen?.name === 'billForm' && screen.template && stack.length === 1) advance();
+      if (startLookup) {
+        const current = latest.current.instances.find(i => i.bill === b.id && !i.state);
+        if (current) return setStack([{ name: 'bill', key: current.id, startLookup: true }]);
+      }
       if (recurrenceChangedFrom(selectedBill, b)) close();
       else back();
     });
@@ -262,9 +268,11 @@ function AppContent() {
         <Button label="Add Bill" icon="bills" solid onPress={() => open({ name: 'billForm' })} />
         <Button label="Add Note" icon="notes" onPress={() => open({ name: 'note' })} />
       </Card>; break;
-      case 'billForm': content = <BillForm item={selectedBill} category={screen.template} save={saveBill} />; break;
+      case 'billForm': content = <BillForm allowLookup={configured && setup >= setupDone} item={selectedBill} category={screen.template} save={saveBill} />; break;
       case 'paid':
-      case 'bill': content = instance && bill && <><BillDetailsPage back={back} time={data.settings.time}
+      case 'bill': content = instance && bill && <><BillDetailsPage startLookup={screen.startLookup}
+        onQuote={quote => apply(d => applyQuote(d, instance.id, quote), () => flash('Bill cycle updated'))}
+        back={back} time={data.settings.time}
         onAuto={() => apply(d => ({ ...d, bills: replace(d.bills, { ...bill, autopay: !bill.autopay }) }))}
         bill={bill} instance={instance} instances={data.instances} today={today}
         onPay={bill.link ? () => payLink(bill.link) : undefined}
@@ -314,13 +322,14 @@ function AppContent() {
           <Muted>Edit reminder days in each bill’s options.</Muted>
         </Card>
         <Delivery allowed={allowed} exact={exactAccess} notify={() => permit(true)} alarm={openAlarmSettings} settings={openPhoneSettings} />
+        <OnlineSetup />
         <Muted>Privacy and backup</Muted>
         <Group>
           <ActionRow label="App lock" detail={hasPin || fingerprint ? 'On' : 'Off'} icon="lock" onPress={() => open({ name: 'lock' })} />
           <ActionRow label="Backup and restore" icon="archive" onPress={() => open({ name: 'backup' })} />
           <ActionRow label="Phone settings" icon="settings" onPress={openPhoneSettings} />
         </Group>
-        <Muted>BillSaathi {Constants.expoConfig?.version} · Your data stays on this phone</Muted>
+        <Muted>BillSaathi {Constants.expoConfig?.version} · Notes and backups stay on this phone</Muted>
       </>; break;
     }
     let title = headings[screen.name];
