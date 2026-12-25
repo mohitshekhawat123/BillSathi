@@ -6,3 +6,7 @@ ios/
 /modules/*/android/build/
 /modules/*/android/.gradle/
 *.jks
+
+.env
+.env.*
+!.env.example

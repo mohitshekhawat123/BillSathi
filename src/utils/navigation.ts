@@ -5,4 +5,5 @@ export type Screen = {
   name: 'add' | 'settings' | 'bill' | 'billForm' | 'paid' | 'amount' | 'note' | 'backup' | 'lock';
   key?: string;
   template?: string;
+  startLookup?: boolean;
 };

@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { addDays, cycles, day, setupDone, type Data } from '../utils/model';
+import { addDays, cycles, day, validDate, setupDone, type Data } from '../utils/model';
 
 type AndroidModule = {
   addListener(event: 'onReminderResponse', listener: () => void): { remove(): void };
@@ -20,14 +20,16 @@ const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.sl
 
 export async function publishNativeReminders(data: Data) {
   if (!native) return false;
-  const exceptions = new Map<string, { due: string; closed: boolean; amount: number; snooze?: string }[]>();
+  const exceptions = new Map<string, { due: string; adjustedDue?: string; closed: boolean; amount: number; snooze?: string }[]>();
   const active = data.bills.filter(bill => bill.active);
   const expectedAmounts = new Map(active.map(bill => [bill.id, bill.amount]));
   for (const cycle of data.instances) {
     const amount = expectedAmounts.get(cycle.bill);
-    if (amount === undefined || (!cycle.state && !cycle.snooze && cycle.amount === amount)) continue;
+    const anchor = cycle.id.slice(-10);
+    const adjustedDue = cycle.id === cycle.bill + ':' + anchor && validDate(anchor) && anchor !== cycle.due ? cycle.due : undefined;
+    if (amount === undefined || (!adjustedDue && !cycle.state && !cycle.snooze && cycle.amount === amount)) continue;
     const list = exceptions.get(cycle.bill) ?? [];
-    list.push({ due: cycle.due, closed: !!cycle.state, amount: cycle.amount, snooze: cycle.snooze });
+    list.push({ due: adjustedDue ? anchor : cycle.due, adjustedDue, closed: !!cycle.state, amount: cycle.amount, snooze: cycle.snooze });
     exceptions.set(cycle.bill, list);
   }
   await native.publish(JSON.stringify({

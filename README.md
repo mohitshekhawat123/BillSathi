@@ -2,6 +2,10 @@
 
 BillSaathi is an Android-first household app for bills and notes. Its data lives in SQLite and private files on the phone. The app uses local notifications and opens payment links in the browser or UPI app.
 
+## Optional mock bill lookup
+
+Follow the [backend setup, API examples and onboarding checklist](backend/README.md) to run Express and PostgreSQL locally. Set `EXPO_PUBLIC_API_BASE_URL` only for an opt-in mock build. Enroll under Settings and use synthetic identifiers. The mock service supports postpaid quotes and prepaid plan previews. It cannot collect payments.
+
 ## Run on Android
 
 Use Node.js 22.13 or later in the 22.x series, JDK 17, Android SDK Platform 37.0, and Build-Tools 37.0.0. Start your emulator from Android Studio's Device Manager or connect a phone with USB debugging enabled. Then run:

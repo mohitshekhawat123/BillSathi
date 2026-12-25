@@ -11,6 +11,18 @@ class ReminderRulesTest {
   private val rent = BillRule("rent", "Rent", "Manual", 15000, false, Cycle(Day.parse("2026-01-31"), months = 1), setOf(3, 1, 0))
   private fun plan(bill: BillRule) = ReminderPlan(540, listOf(bill), emptyList(), null)
 
+  @Test fun adjustedDueUsesOriginalTargetAndLeavesNextCycleAlone() {
+    val moved = rent.copy(cycle = Cycle(april, months = 1), exceptions = mapOf(
+      april to ExceptionDate(false, 25000, null, Day.parse("2026-05-06"))
+    ))
+    val first = nextReminders(plan(moved), Day.parse("2026-04-26").at(540, utc), utc).single()
+    assertEquals("2026-05-03", first.day.toString())
+    assertEquals("rent:2026-04-30", first.target)
+    assertTrue(first.body.contains("250"))
+    val later = nextReminders(plan(moved), Day.parse("2026-05-27").at(540, utc), utc)
+    assertTrue(later.any { it.target == "rent:2026-05-30" })
+  }
+
   @Test fun recurrenceClampsMonthEndsAndRecoversTheAnchor() {
     val cycle = rent.cycle
     assertEquals("2026-02-28", cycle.date(1).toString())
